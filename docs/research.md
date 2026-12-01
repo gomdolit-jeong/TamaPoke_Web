@@ -38,3 +38,11 @@
 
 - 퀄리티와 종류는 BDragon1727·Pimen이 가장 포켓몬 기술에 잘 맞지만, 재배포 금지라 쓰려면 제작자 허가를 받거나 PNG를 공개 저장소 밖에 둬야 함.
 - 확인 못 한 것: 각 팩의 정확한 프레임 크기, CodeManu의 최신 라이선스 표기. 내려받은 zip 안의 LICENSE로 최종 확인할 것.
+
+### 적용 결과 (2026-12-01)
+
+- 파도타기류: pixelfx `water/wave-crash`는 옆에서 본 한 방향 그림이라 쓰지 않고, 같은 도구로 위에서 본 파도 `water/surf-wave`를 직접 만들어 씀 (`s_surf`).
+- 서바이벌 전용 효과 5개 추가 (`SurvivalRules.SurvivalFxFor`, 배틀은 그대로):
+  `b_void`(shadow/void-orb, 섀도볼·악의파동), `b_blizzard`(ice/blizzard-vortex, 눈보라 등), `b_twister`(nature/tornado, 폭풍 등),
+  `a_poison`(nature/poison-cloud, 독 공격 오라), `sl_vine`(nature/vine-whip, 파워휩 등).
+- 뺀 것: `star-fall`(맞는 기술 없음), `boulder`·`quake`·`thorns`(옆에서 본 한 방향 그림), `flame-pillar`(5초로 너무 김).

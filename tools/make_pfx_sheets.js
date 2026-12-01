@@ -88,6 +88,10 @@ export const VARIANTS = [
     ["n_splash", "water/splash", 12],
     // 파도타기류 (서바이벌): 위에서 내려다본 파도. pixelfx 원본에 없어서 직접 만든 효과입니다.
     ["s_surf", "water/surf-wave", 20, false, true],
+    // 서바이벌 전용 (SurvivalRules.SurvivalFxFor): 섀도볼류 구슬, 눈보라·바람 회오리 탄, 독가스 오라, 덩굴 채찍
+    ["b_void", "shadow/void-orb", 10, false, true], ["b_blizzard", "ice/blizzard-vortex", 12, false, true],
+    ["b_twister", "nature/tornado", 12, false, true], ["a_poison", "nature/poison-cloud", 8, false, true],
+    ["sl_vine", "nature/vine-whip", 20, false, true],
     ["c_strike", "lightning/lightning-strike", 12],
     ["o_leaf", "nature/leaf-storm", 12], ["o_flame", "shadow/shadow-flames", 12], ["o_arcane", "arcane/arcane-orb", 12],
     ["a_puddle", "nature/toxic-puddle", 10], ["a_sun", "holy/sunburst", 10], ["a_whirl", "water/whirlpool", 12],

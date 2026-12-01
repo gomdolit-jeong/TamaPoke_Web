@@ -332,6 +332,25 @@ public static class SurvivalRules
     static readonly System.Text.RegularExpressions.Regex NOVA_WORDS = new(
         @"\b(Quake|Earthquake|Explosion|Eruption|Burst|Shockwave)\b");
 
+    // 서바이벌에서만 쓰는 효과 그림: 위에서 내려다보는 화면에 맞춘 것이라 배틀(FxFor 그대로, BattlePfx.cs)에는 없습니다.
+    // 섀도볼류는 검은 구슬, 눈보라·바람 기술은 회오리 탄, 독 공격 오라는 독가스, 풀 채찍은 덩굴.
+    public static string SurvivalFxFor(SkillInfo skill, string kind)
+    {
+        string fx = FxFor(skill, kind);
+        string name = skill.NameEn ?? "";
+        bool Has(string words) => System.Text.RegularExpressions.Regex.IsMatch(name, $@"\b({words})\b");
+        PokemonType type = skill.Type;
+        return kind switch
+        {
+            "bolt" when fx == "w_bolt" && type is PokemonType.Ghost or PokemonType.Dark => "b_void",
+            "bolt" when type is PokemonType.Ice && Has("Blizzard|Icy Wind|Glaciate|Sheer Cold|Powder Snow") => "b_blizzard",
+            "bolt" when type is PokemonType.Flying && Has("Hurricane|Twister|Gust|Whirlwind|Aeroblast|Bleakwind Storm|Tailwind") => "b_twister",
+            "slash" when type is PokemonType.Grass && Has("Whip|Vine|Lash") => "sl_vine",
+            "aura" when type is PokemonType.Poison && (skill.Category != SkillCategory.Status || Has("Smog|Gas")) => "a_poison",
+            _ => fx,
+        };
+    }
+
     // 효과 그림: 기술 이름에 맞는 그림을 먼저 고르고, 없으면 모양과 타입으로 고릅니다.
     // 그림은 회색이고 게임에서 기술 타입 색을 곱합니다. (tools/make_pfx_sheets.js)
     public static string FxFor(SkillInfo skill, string kind)
@@ -485,7 +504,7 @@ public static class SurvivalRules
         if (extra > 0) power *= 0.7;
         bool slow = skill.Type == PokemonType.Ice || skill.Ailment is SkillAilment.Paralysis or SkillAilment.Freeze or SkillAilment.Sleep;
         return new SurvivalWeapon(skill.Id, kind, skill.Type.ToString().ToLowerInvariant(), ColorFor(skill.Type), power, cooldown, extra, slow, skill.Name,
-            sameType, skill.Category == SkillCategory.Status ? 0 : skill.Power, FxFor(skill, kind),
+            sameType, skill.Category == SkillCategory.Status ? 0 : skill.Power, SurvivalFxFor(skill, kind),
             skill.Category == SkillCategory.Status ? 0 : Math.Clamp(skill.CritRate, 0, 3));
     }
 
