@@ -358,7 +358,7 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
         var board = cloud.UserId is null ? SampleBoard() : await LoadAsync();
         if (board is null) return [];
         string? uid = cloud.UserId;
-        return board.Top.Select((entry, i) => new SurvivalRival(i + 1, SurvivalRules.Display(entry), entry.TimeSec, entry.Kills, entry.Uid == uid && uid is not null)).ToList();
+        return board.Top.Select((entry, i) => new SurvivalRival(i + 1, SurvivalRules.Display(entry), entry.TimeSec, entry.Kills, entry.Uid == uid && uid is not null, entry.Curse)).ToList();
     }
 
 #if DEBUG
@@ -375,6 +375,7 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
             int time = Math.Min(SurvivalRules.RUN_SECONDS, random.Next(60, SurvivalRules.RUN_SECONDS + 100));
             int kills = time * random.Next(2, 16);
             bool cleared = time >= SurvivalRules.RUN_SECONDS;
+            int curse = random.Next(3) == 0 ? random.Next(1, SurvivalRules.MAX_CURSE + 1) : 0;
             return new SurvivalEntry
             {
                 Uid = $"sample{i}",
@@ -386,7 +387,8 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
                 TimeSec = time,
                 Kills = kills,
                 Cleared = cleared,
-                Score = SurvivalRules.Score(time, kills, cleared),
+                Score = SurvivalRules.RankScore(time, kills, curse),
+                Curse = curse,
                 Moves = SampleMoves.OrderBy(_ => random.Next()).Take(random.Next(1, 5)).ToArray(),
                 MoveLevels = Enumerable.Range(0, 4).Select(_ => random.Next(1, SurvivalRules.MAX_MOVE_LEVEL + 1)).ToArray(),
             };
@@ -407,7 +409,7 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
         if (board is null) return (SubmitOutcome.Failed, null);
 
         result = SurvivalRules.Clamp(result);
-        int score = SurvivalRules.Score(result);
+        long score = SurvivalRules.RankScore(result);
         if (board.Me is { } best && best.Score >= score) return (SubmitOutcome.NotBetter, board);
 
         var pick = PickFor(pet, speciesId);

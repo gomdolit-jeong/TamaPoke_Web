@@ -239,7 +239,7 @@
             int curse = Math.Clamp(Pet.SurvivalCurse, 0, SurvivalRules.MAX_CURSE);
             if (curse == 0) return Loc.T("web.survival.curse.none");
             var (hp, spawn, damage, exp) = SurvivalRules.CursePercents(curse);
-            return string.Format(Loc.T("web.survival.curse.desc"), hp, spawn, damage, exp, curse);
+            return string.Format(Loc.T("web.survival.curse.desc"), hp, spawn, damage, exp, curse, SurvivalRules.RankBonusPercent(curse));
         }
     }
 

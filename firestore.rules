@@ -23,14 +23,16 @@ service cloud.firestore {
       allow update: if isOwner(uid) && validEntry() && validChange();
     }
 
-    // 서바이벌: 이번 주 최고 기록만 저장합니다. 순위는 버틴 시간, 같으면 쓰러뜨린 수 (score = 버틴 초 × 100000 + 쓰러뜨린 수)
+    // 서바이벌: 이번 주 최고 기록만 저장합니다. 순위는 저주 배수를 곱한 버틴 시간, 같으면 쓰러뜨린 수
+    // (score = 버틴 초 × (5 + 저주) × 100000 + 쓰러뜨린 수. 저주 1단계마다 버틴 시간 +20%, SurvivalRules.RankScore)
     // 더 좋은 기록으로만 바꿀 수 있고, 지난 저장에서 이번 기록의 시간만큼은 지나야 합니다.
+    // 지난 기록은 저장된 score 대신 같은 식으로 다시 계산해서 비교합니다. (예전 식 score = 버틴 초 × 100000 + 쓰러뜨린 수로 저장된 기록도 공정하게)
     match /survival/{season}/players/{uid} {
       allow get: if true; // 순위표는 누구나 읽을 수 있습니다. (시작 화면 순위표)
       allow list: if request.query.limit <= 100; // 한 번에 100명까지만
       allow create: if isOwner(uid) && validSurvival();
       allow update: if isOwner(uid) && validSurvival()
-        && request.resource.data.score > resource.data.score
+        && request.resource.data.score > rankScore(resource.data)
         && request.time > resource.data.updatedAt + duration.value(request.resource.data.timeSec, 's');
     }
 
@@ -51,10 +53,16 @@ service cloud.firestore {
         && d.kills <= 99999
         && (d.cleared == false || d.timeSec >= 600)
         && (!('curse' in d) || inRange(d.curse, 0, 5))
-        && d.score == d.timeSec * 100000 + d.kills
+        // 예전 식(버틴 초 × 100000 + 쓰러뜨린 수)도 받습니다: 규칙을 먼저 게시해도 이미 열려 있는 예전 화면이 저장할 수 있게. 예전 식이 항상 작아서 점수를 부풀릴 수 없습니다.
+        && (d.score == rankScore(d) || d.score == d.timeSec * 100000 + d.kills)
         && (!('moves' in d) || validMoveList(d.moves, 2000))
         && (!('moveLevels' in d) || validMoveList(d.moveLevels, 5))
         && d.updatedAt == request.time;
+    }
+
+    // 서바이벌 순위 점수 (저주가 없는 기록은 0단계)
+    function rankScore(d) {
+      return d.timeSec * (5 + d.get('curse', 0)) * 100000 + d.kills;
     }
 
     // 서바이벌에서 쓴 기술(번호) 또는 기술 레벨: 0~4개, 각각 1~high

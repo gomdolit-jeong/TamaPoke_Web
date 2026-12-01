@@ -27,7 +27,7 @@ public sealed record SurvivalTrait(string Key, string Ability, string Name, stri
 public sealed record SurvivalEnemy(int SpeciesId, string Name, SurvivalSprite? Sprite, double Hp, double Speed, double Damage, double[] Eff);
 
 // 이번 주 순위표의 한 줄 (게임 중 "다음 순위" 표시용). Me는 내 기록.
-public sealed record SurvivalRival(int Rank, string Name, int TimeSec, int Kills, bool Me);
+public sealed record SurvivalRival(int Rank, string Name, int TimeSec, int Kills, bool Me, int Curse = 0);
 
 public sealed record SurvivalSetup(List<SurvivalForm> Forms, List<SurvivalWeapon> Weapons, List<SurvivalEnemy> Enemies,
     List<SurvivalEnemy> Bosses, int[] BossTimes, bool Muted, string SwarmText, string EvolveText, string BossText,
@@ -130,7 +130,7 @@ public sealed record SurvivalEntry
     public int Level { get; init; } = 1;
     public string Form { get; init; } = "";
     public bool Shiny { get; init; }
-    public int Score { get; init; }
+    public long Score { get; init; } // 순위 점수 (SurvivalRules.RankScore)
     public int TimeSec { get; init; }
     public int Kills { get; init; }
     public bool Cleared { get; init; }
@@ -194,6 +194,20 @@ public static class SurvivalRules
     public static int Score(SurvivalResult result) => Score(result.TimeSec, result.Kills, result.Cleared);
 
     public static int Score(int timeSec, int kills, bool cleared) => timeSec * SCORE_TIME_UNIT + Math.Min(kills, SCORE_TIME_UNIT - 1);
+
+    // 주간 순위 점수: 저주 1단계마다 버틴 시간을 20% 더 쳐줍니다. (저주 0은 버틴 시간 그대로, 저주 5는 2배)
+    // 저주를 올리면 더 빨리 쓰러지므로, 시간만 비교하면 높은 난이도가 순위에서 손해만 봤습니다.
+    // 봇으로 무한 모드까지 버틴 시간(중간값)이 저주 0: 13:40, 1: 10:52, 3: 8:45, 5: 8:08이라 저주 1~3은 저주 0과 비슷하고 5는 조금 유리합니다.
+    // 버틴 초 × (5 + 저주) × 100000 + KO로 저장합니다. (Firestore 규칙도 같은 식으로 확인합니다)
+    public const int RANK_CURSE_BASE = 5;
+
+    public static long RankScore(int timeSec, int kills, int curse) =>
+        (long)timeSec * (RANK_CURSE_BASE + Math.Clamp(curse, 0, MAX_CURSE)) * SCORE_TIME_UNIT + Math.Min(kills, SCORE_TIME_UNIT - 1);
+
+    public static long RankScore(SurvivalResult result) => RankScore(result.TimeSec, result.Kills, result.Curse);
+
+    // 순위에서 버틴 시간을 더 쳐주는 비율(%): 저주 1단계마다 20
+    public static int RankBonusPercent(int curse) => Math.Clamp(curse, 0, MAX_CURSE) * 100 / RANK_CURSE_BASE;
 
     public static string RecordText(int timeSec, int kills) => $"{Clock(timeSec)} · KO {kills}";
 
@@ -526,7 +540,7 @@ public static class SurvivalRules
             TimeSec = time,
             Kills = kills,
             Cleared = cleared,
-            Score = Score(time, kills, cleared),
+            Score = RankScore(time, kills, entry.Curse),
             Nickname = ArenaNames.Check(entry.Nickname) == NicknameProblem.None ? entry.Nickname : null,
             Moves = (entry.Moves ?? []).Take(4).Where(id => id is > 0 and <= 2000).ToArray(),
             MoveLevels = (entry.MoveLevels ?? []).Take(4).Select(level => Math.Clamp(level, 1, MAX_MOVE_LEVEL)).ToArray(),

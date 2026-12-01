@@ -2710,17 +2710,19 @@ class Game {
         return { left: cx - r, bottom: cy + r };
     }
 
-    // 지도 아래: 지금 내 예상 순위와 바로 위 사람을 앞지르려면 무엇이 필요한지 (순위는 버틴 시간 → KO 순)
+    // 지도 아래: 지금 내 예상 순위와 바로 위 사람을 앞지르려면 무엇이 필요한지
+    // (순위는 저주 배수를 곱한 버틴 시간 → KO 순, SurvivalRules.RankScore와 같은 식)
     // 이번 주 순위표(setup.rivals)가 없으면(로그인 안 함) 그리지 않습니다. 돌려주는 값은 상자 아래 끝 y.
     drawRival(mapLeft, top, wide) {
         const rivals = this.setup.rivals ?? [];
         if (rivals.length === 0) return top - 8;
         const ctx = this.ctx, t = this.setup.texts ?? {};
         const fill = (text, ...args) => args.reduce((s, a, i) => s.replace(`{${i}}`, a), text ?? "");
-        const score = (time, kills) => time * 100000 + kills;
-        const now = Math.floor(this.time), live = score(now, this.kills);
-        const ahead = rivals.filter(r => !r.me && score(r.timeSec, r.kills) > live);
-        const target = ahead.reduce((low, r) => !low || score(r.timeSec, r.kills) < score(low.timeSec, low.kills) ? r : low, null);
+        const step = (curse) => 5 + Math.max(0, Math.min(5, curse ?? 0));
+        const score = (time, kills, curse) => time * step(curse) * 100000 + kills;
+        const now = Math.floor(this.time), live = score(now, this.kills, this.curse);
+        const ahead = rivals.filter(r => !r.me && score(r.timeSec, r.kills, r.curse) > live);
+        const target = ahead.reduce((low, r) => !low || score(r.timeSec, r.kills, r.curse) < score(low.timeSec, low.kills, low.curse) ? r : low, null);
 
         const right = this.viewW - 10;
         const w = Math.max(wide ? 190 : 0, right - mapLeft), x = right - w;
@@ -2734,8 +2736,11 @@ class Game {
             ctx.font = `bold ${wide ? 11 : 10}px sans-serif`;
             ctx.fillStyle = "#ffffff";
             ctx.fillText(this.fitText(fill(t.rivalNext ?? "#{0} {1}", target.rank, target.name), w - 16), x + 8, top + 4 + line * 1.5);
-            const need = target.timeSec > now
-                ? fill(t.rivalTime ?? "{0}", `${String(Math.floor(target.timeSec / 60)).padStart(2, "0")}:${String(target.timeSec % 60).padStart(2, "0")}`)
+            // 내 저주로 앞지르려면 버텨야 하는 시간: 상대의 (시간 × 배수)를 내 배수로 나눈 것보다 1초 더. 시간이 같아지면 KO로.
+            const goal = target.timeSec * step(target.curse), mine = step(this.curse);
+            const beat = Math.floor(goal / mine) + 1;
+            const need = goal > now * mine
+                ? fill(t.rivalTime ?? "{0}", `${String(Math.floor(beat / 60)).padStart(2, "0")}:${String(beat % 60).padStart(2, "0")}`)
                 : fill(t.rivalKo ?? "{0}", (target.kills - this.kills + 1).toLocaleString());
             ctx.font = `${wide ? 11 : 10}px sans-serif`;
             ctx.fillStyle = "#9fd8ff";
