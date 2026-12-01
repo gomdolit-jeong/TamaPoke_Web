@@ -92,6 +92,8 @@ export const VARIANTS = [
     ["b_void", "shadow/void-orb", 10, false, true], ["b_blizzard", "ice/blizzard-vortex", 12, false, true],
     ["b_twister", "nature/tornado", 12, false, true], ["a_poison", "nature/poison-cloud", 8, false, true],
     ["sl_vine", "nature/vine-whip", 20, false, true],
+    // 에스퍼·페어리 충격파: 안으로 빨려들었다 터지는 폭발
+    ["n_psy", "explosions/implosion", 20, false, true],
     ["c_strike", "lightning/lightning-strike", 12],
     ["o_leaf", "nature/leaf-storm", 12], ["o_flame", "shadow/shadow-flames", 12], ["o_arcane", "arcane/arcane-orb", 12],
     ["a_puddle", "nature/toxic-puddle", 10], ["a_sun", "holy/sunburst", 10], ["a_whirl", "water/whirlpool", 12],

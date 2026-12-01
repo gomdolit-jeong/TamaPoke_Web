@@ -46,3 +46,5 @@
   `b_void`(shadow/void-orb, 섀도볼·악의파동), `b_blizzard`(ice/blizzard-vortex, 눈보라 등), `b_twister`(nature/tornado, 폭풍 등),
   `a_poison`(nature/poison-cloud, 독 공격 오라), `sl_vine`(nature/vine-whip, 파워휩 등).
 - 뺀 것: `star-fall`(맞는 기술 없음), `boulder`·`quake`·`thorns`(옆에서 본 한 방향 그림), `flame-pillar`(5초로 너무 김).
+- 추가 2차: `n_psy`(explosions/implosion, 사이코키네시스 등 에스퍼·페어리 충격파), 독·풀 폭탄류 탄(오물폭탄·더스트슈트·에너지볼·씨폭탄)은 기존 마법 구슬 `o_arcane`을 탄으로.
+  뺀 것: `electrified`(캐릭터 윤곽까지 그려짐), `smite`·`magic-circle-cast`(길고 기술과 안 맞음).

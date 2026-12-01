@@ -333,7 +333,8 @@ public static class SurvivalRules
         @"\b(Quake|Earthquake|Explosion|Eruption|Burst|Shockwave)\b");
 
     // 서바이벌에서만 쓰는 효과 그림: 위에서 내려다보는 화면에 맞춘 것이라 배틀(FxFor 그대로, BattlePfx.cs)에는 없습니다.
-    // 섀도볼류는 검은 구슬, 눈보라·바람 기술은 회오리 탄, 독 공격 오라는 독가스, 풀 채찍은 덩굴.
+    // 섀도볼류는 검은 구슬, 오물폭탄·에너지볼류는 마법 구슬, 눈보라·바람 기술은 회오리 탄, 독 공격 오라는 독가스, 풀 채찍은 덩굴,
+    // 에스퍼·페어리 충격파는 안으로 빨려들었다 터지는 폭발.
     public static string SurvivalFxFor(SkillInfo skill, string kind)
     {
         string fx = FxFor(skill, kind);
@@ -343,6 +344,8 @@ public static class SurvivalRules
         return kind switch
         {
             "bolt" when fx == "w_bolt" && type is PokemonType.Ghost or PokemonType.Dark => "b_void",
+            "bolt" when fx == "w_bolt" && type is PokemonType.Poison or PokemonType.Grass && Has("Ball|Bomb|Shot|Sphere|Orb|Seed") => "o_arcane",
+            "nova" when fx == "nova" && type is PokemonType.Psychic or PokemonType.Fairy => "n_psy",
             "bolt" when type is PokemonType.Ice && Has("Blizzard|Icy Wind|Glaciate|Sheer Cold|Powder Snow") => "b_blizzard",
             "bolt" when type is PokemonType.Flying && Has("Hurricane|Twister|Gust|Whirlwind|Aeroblast|Bleakwind Storm|Tailwind") => "b_twister",
             "slash" when type is PokemonType.Grass && Has("Whip|Vine|Lash") => "sl_vine",
