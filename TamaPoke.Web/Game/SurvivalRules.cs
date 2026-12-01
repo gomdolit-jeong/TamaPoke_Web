@@ -346,7 +346,8 @@ public static class SurvivalRules
     static readonly System.Text.RegularExpressions.Regex NOVA_WORDS = new(
         @"\b(Quake|Earthquake|Explosion|Eruption|Burst|Shockwave)\b");
 
-    // 서바이벌에서만 쓰는 효과 그림: 위에서 내려다보는 화면에 맞춘 것이라 배틀(FxFor 그대로, BattlePfx.cs)에는 없습니다.
+    // FxFor에 더해 새 pixelfx 효과를 고릅니다. 서바이벌과 배틀(PokemonState.BattleFx.cs)이 같이 씁니다.
+    // 파도타기류(s_wave)는 서바이벌에서만 위에서 본 파도(s_surf)로 바꿔 그립니다. (survival.js)
     // 섀도볼류는 검은 구슬, 오물폭탄·에너지볼류는 마법 구슬, 눈보라·바람 기술은 회오리 탄, 독 공격 오라는 독가스, 풀 채찍은 덩굴,
     // 에스퍼·페어리 충격파는 안으로 빨려들었다 터지는 폭발.
     public static string SurvivalFxFor(SkillInfo skill, string kind)

@@ -1,6 +1,6 @@
 namespace TamaPoke.Web.Game;
 
-// 배틀 기술 효과: 서바이벌과 같은 기준(SurvivalRules.KindFor / FxFor)으로 기술마다 효과 그림을 고르고,
+// 배틀 기술 효과: 서바이벌과 같은 기준(SurvivalRules.KindFor / SurvivalFxFor)으로 기술마다 효과 그림을 고르고,
 // 기술 타입 색으로 그린 시트(wwwroot/js/battle-fx.js)를 공격 모양에 맞게 재생합니다.
 //   bolt(탄환): 쓴 쪽에서 번쩍이고 날아가서 터짐 / spray(부채꼴): 쓴 쪽 입에서 상대까지 뿜음
 //   slash(베기): 상대 위에서 휘두름 / nova(충격파)·orbit·chain(번개): 상대 자리에서 터짐 / aura(변화 기술): 효과를 받는 쪽에
@@ -28,10 +28,17 @@ public sealed partial class PokemonState
     // 쏘는 순간 효과는 앞부분(번쩍임)만 씁니다. (survival.js의 PFX_CUT)
     private const double MUZZLE_CUT = 0.35;
 
+    // 돌리지 않고 그림 가운데를 탄 자리에 두는 탄과 배틀 화면에서의 크기(px): 둥근 구슬, 서 있는 회오리
+    // (survival.js의 ROUND_BOLT와 같은 그림. 배틀은 보통 탄이 서바이벌보다 2배쯤 커서 크기도 그만큼 키움)
+    private static readonly Dictionary<string, double> RoundBolt = new()
+    {
+        ["b_void"] = 80, ["b_blizzard"] = 64, ["b_twister"] = 72, ["o_arcane"] = 56,
+    };
+
     private static (string Kind, string Fx, string Type, string Color) MoveLook(SkillInfo skill)
     {
         string kind = SurvivalRules.KindFor(skill);
-        return (kind, SurvivalRules.FxFor(skill, kind), skill.Type.ToString().ToLowerInvariant(), SurvivalRules.ColorFor(skill.Type));
+        return (kind, SurvivalRules.SurvivalFxFor(skill, kind), skill.Type.ToString().ToLowerInvariant(), SurvivalRules.ColorFor(skill.Type));
     }
 
     // 이 기술이 쓰는 효과 그림들 (미리 그려 두기용)
@@ -139,8 +146,16 @@ public sealed partial class PokemonState
                     AddBattlePfx("c_muzzle", mx, my, MUZZLE_SCALE * Near(!targetIsEnemy), angleDeg: mangle, image: muzzle, cut: MUZZLE_CUT);
                 double sx = mx + mux * 4, sy = my + muy * 4;
                 double travel = mdist - 4;
-                AddBattlePfx(main, sx, sy, BOLT_SCALE, angleDeg: mangle, image: image,
-                    vx: mux * travel / BOLT_TRAVEL_MS, vy: muy * travel / BOLT_TRAVEL_MS, lifeMs: BOLT_TRAVEL_MS);
+                double vx = mux * travel / BOLT_TRAVEL_MS, vy = muy * travel / BOLT_TRAVEL_MS;
+                if (RoundBolt.TryGetValue(main, out double size))
+                {
+                    // 기준점이 그림 아래쪽이라, 그림 가운데가 탄 자리에 오도록 옮깁니다.
+                    double k = size / Math.Max(sheet.Fw, sheet.Fh);
+                    AddBattlePfx(main, sx + (sheet.Ox - sheet.Fw / 2.0) * k, sy + (sheet.Oy - sheet.Fh / 2.0) * k, k, image: image,
+                        vx: vx, vy: vy, lifeMs: BOLT_TRAVEL_MS);
+                }
+                else
+                    AddBattlePfx(main, sx, sy, BOLT_SCALE, angleDeg: mangle, image: image, vx: vx, vy: vy, lifeMs: BOLT_TRAVEL_MS);
                 await Task.Delay((int)BOLT_TRAVEL_MS);
                 if (await SheetAsync("h_burst", type, color) is { } burst)
                     AddBattlePfx("h_burst", tx, ty, 0.32 * near, speed: 1.4, image: burst);
@@ -215,7 +230,7 @@ public sealed partial class PokemonState
         double near = Near(!onPlayer);
         // 머리 위 상태 표시(st_)는 위쪽에, 바닥에 깔리는 효과는 발밑에, 나머지는 가운데에
         if (name.StartsWith("st_")) y -= 22 * near;
-        else if (name is "a_puddle" or "a_whirl" or "a_heal" or "a_field") y += 20 * near;
+        else if (name is "a_puddle" or "a_whirl" or "a_heal" or "a_field" or "a_poison") y += 20 * near;
         double scale = Math.Min(0.9 * near, 110 * near / PfxSheets.All[name].Fw);
         var pfx = new BattlePfx(name, x, y, scale, false, 0, 1.3, BattleClockMs, image);
         AddBattlePfx(name, x, y, scale, speed: 1.3, image: image);
