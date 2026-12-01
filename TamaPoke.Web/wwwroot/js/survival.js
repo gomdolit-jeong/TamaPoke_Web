@@ -11,8 +11,9 @@ const ENDLESS = { hp: 1.0, spawn: 0.5, damage: 0.25 };
 const TUNE = {
     // 세대별 스타팅 포켓몬 9마리, 잉어킹, 전설 11마리를 봇으로 돌려 맞춘 값 (다시 뽑기·기술 진화를 넣은 뒤 다시 맞춤)
     // 봇 기준 10분 클리어: 저주 0단계 87%, 3단계 60%, 5단계 37%. 무한 모드는 보통 16분쯤(12~21분)까지 버팀.
+    // 2026-12-02 다시 맞춤 (탄·연쇄 번개 강화 뒤, 포켓몬 25마리, docs/research.md): 저주 0단계 85%, 3단계 47%, 5단계 17%.
     spawnBase: 1.8, spawnPerSec: 1 / 40, spawnPerMin2: 0.18, spawnMax: 34, // 초당 나오는 적: min(spawnMax, spawnBase + t × spawnPerSec + m² × spawnPerMin2)
-    hpLinear: 0.45, hpSquare: 0.33,                      // 적 체력 배수: 1 + m × hpLinear + m² × hpSquare
+    hpBase: 1.04, hpLinear: 0.45, hpSquare: 0.33,        // 적 체력 배수: hpBase × (1 + m × hpLinear + m² × hpSquare). hpBase는 탄·연쇄 번개 강화 뒤 저주 0 클리어 89% → 85%로 맞춘 값
     damageBase: 1.5, damagePerMin: 0.5,                  // 적 공격 배수: damageBase + m × damagePerMin
     speedBase: 1.15, speedPerMin: 0.07,                  // 적 속도 배수: speedBase + m × speedPerMin
     expBase: 4, expLinear: 2.5, expPow: 1.4,             // 레벨업에 필요한 사탕: expBase + Lv × expLinear + Lv^expPow
@@ -901,7 +902,7 @@ class Game {
         const bossIndex = tier < 0 ? -1 - tier : 0;
         const def = tier < 0 ? this.bosses[bossIndex % this.bosses.length] : this.roster[tier];
         const minutes = this.diffMinutes, x10 = this.endlessX, c = this.curse;
-        const growth = (1 + minutes * TUNE.hpLinear + minutes * minutes * TUNE.hpSquare)
+        const growth = TUNE.hpBase * (1 + minutes * TUNE.hpLinear + minutes * minutes * TUNE.hpSquare)
             * (1 + ENDLESS.hp * x10) * (1 + c * (this.setup.curseHp ?? 0));
         const strength = (1 + ENDLESS.damage * x10) * (1 + c * (this.setup.curseDamage ?? 0));
         const quick = 1 + c * (this.setup.curseSpeed ?? 0);
