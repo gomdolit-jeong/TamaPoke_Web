@@ -362,6 +362,33 @@
 
 #if DEBUG
     private static bool IsDebugBuild => true;
+
+    // 로컬 시뮬레이션(디버그 빌드 전용): 서바이벌 창이 열려 있을 때 브라우저에서 아무 포켓몬의 판 구성(JSON)을 받습니다.
+    //   await DotNet.invokeMethodAsync("TamaPoke.Web", "SurvivalSimSetup", 4, 0)  ← 파이리, 저주 0
+    // 기술은 매번 새로 뽑고, 특성은 그 포켓몬의 기본 특성입니다. 세이브는 바꾸지 않습니다.
+    private static SurvivalPanel? _simPanel;
+    protected override void OnInitialized() => _simPanel = this;
+
+    [JSInvokable]
+    public static async Task<string> SurvivalSimSetup(int speciesId, int curse)
+    {
+        if (_simPanel is not { } panel) return "";
+        var pet = panel.Pet;
+        int keepCurse = pet.SurvivalCurse;
+        string keepAbility = pet.SurvivalAbility;
+        try
+        {
+            pet.SurvivalCurse = Math.Clamp(curse, 0, SurvivalRules.MAX_CURSE);
+            pet.SurvivalAbility = "";
+            var setup = await panel.Survival.BuildSetupAsync(pet, speciesId);
+            return System.Text.Json.JsonSerializer.Serialize(setup, SurvivalJsonContext.Default.SurvivalSetup);
+        }
+        finally
+        {
+            pet.SurvivalCurse = keepCurse;
+            pet.SurvivalAbility = keepAbility;
+        }
+    }
 #else
     private static bool IsDebugBuild => false;
 #endif
