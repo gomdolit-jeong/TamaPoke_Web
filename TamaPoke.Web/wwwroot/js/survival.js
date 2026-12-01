@@ -91,7 +91,11 @@ const CELL = 32;
 const DECOR_CHUNK = 160;
 
 // 기술 종류별 기본 재사용 시간(ms)
-const COOLDOWN = { bolt: 1100, spray: 1300, slash: 950, nova: 2400, orbit: 0, chain: 1500, aura: 0 };
+// 탄·연쇄 번개는 시작 기술로 약해서(봇: 같은 포켓몬으로 탄 47%, 연쇄 번개 42%, 베기·부채꼴 78~80%) 재사용 시간을 줄였습니다.
+// (예전 bolt 1100, chain 1500. 아래 탄 개수·관통, 연쇄 횟수·CHAIN과 함께 바꾼 뒤 봇: 탄 83%, 연쇄 번개 83%)
+const COOLDOWN = { bolt: 900, spray: 1300, slash: 950, nova: 2400, orbit: 0, chain: 1000, aura: 0 };
+// 연쇄 번개: 옮겨 갈 때 데미지 배수(예전 0.85)와 옮겨 가는 거리(예전 85)
+const CHAIN = { falloff: 1, range: 100 };
 
 // pixelfx(MIT, https://github.com/patch-gg/pixelfx)로 미리 그려 둔 효과 시트 (wwwroot/pfx).
 // fw x fh 프레임이 가로로 이어져 있고, (ox, oy)가 효과의 기준점입니다.
@@ -1150,8 +1154,10 @@ class Game {
     }
 
     fireBolt(w, aim) {
-        const count = 1 + Math.floor((this.lv(w) - 1) / 2) + w.extra;
-        const pierce = (this.lv(w) >= 4 ? 2 : this.lv(w) >= 2 ? 1 : 0) + (w.evolved ? 2 : 0);
+        // 탄 개수: Lv.2부터 2발, Lv.4부터 3발 (예전에는 Lv.3, Lv.5부터)
+        const count = 1 + Math.floor(this.lv(w) / 2) + w.extra;
+        // 관통: Lv.1부터 1마리 (예전에는 Lv.2부터), Lv.4부터 2마리, 진화하면 +2
+        const pierce = (this.lv(w) >= 4 ? 2 : 1) + (w.evolved ? 2 : 0);
         for (let i = 0; i < count; i++) {
             const angle = aim + (i - (count - 1) / 2) * 0.16;
             this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * 230, vy: Math.sin(angle) * 230, life: 1.3, pierce, radius: 5, hit: new Set(), size: 16 });
@@ -1260,7 +1266,8 @@ class Game {
 
     fireChain(w, first) {
         if (!first) return;
-        const jumps = 2 + this.lv(w) + w.extra;
+        // 옮겨 가는 횟수: 3 + 레벨 (예전 2 + 레벨)
+        const jumps = 3 + this.lv(w) + w.extra;
         const visited = new Set([first]);
         const points = [[this.player.x, this.player.y], [first.x, first.y]];
         this.damage(first, this.weaponDamage(w, first), w, 20);
@@ -1268,11 +1275,11 @@ class Game {
         this.addPfx(name, "chain", first.x, first.y, { scale, speed: 1.5, tint: w.type, color: w.color, glow: w.united });
         let current = first;
         for (let i = 0; i < jumps; i++) {
-            const next = this.nearest(current.x, current.y, 85, visited);
+            const next = this.nearest(current.x, current.y, CHAIN.range, visited);
             if (!next) break;
             visited.add(next);
             points.push([next.x, next.y]);
-            this.damage(next, this.weaponDamage(w, next) * 0.85, w, 20);
+            this.damage(next, this.weaponDamage(w, next) * CHAIN.falloff, w, 20);
             this.addPfx(name, "chain", next.x, next.y, { scale, speed: 1.5, tint: w.type, color: w.color, glow: w.united });
             current = next;
         }
