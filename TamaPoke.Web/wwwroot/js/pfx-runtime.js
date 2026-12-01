@@ -15,7 +15,7 @@ export const SPECS = {
     sl_thrust: ["melee/thrust"], sl_hammer: ["melee/hammer-smash"], sl_scythe: ["melee/scythe-reap"],
     sl_flurry: ["melee/dagger-flurry"], sl_spin: ["melee/spin-slash"], sl_cleave: ["melee/heavy-cleave"],
     n_slam: ["impacts/ground-slam"], n_frost: ["ice/frost-nova"], n_thunder: ["lightning/thunderclap"], n_fire: ["fire/fire-ring"],
-    n_dark: ["shadow/dark-explosion"], n_plasma: ["explosions/plasma-explosion"], n_splash: ["water/splash"],
+    n_dark: ["shadow/dark-explosion"], n_plasma: ["explosions/plasma-explosion"], n_splash: ["water/splash"], s_surf: ["water/surf-wave"],
     c_strike: ["lightning/lightning-strike"],
     o_leaf: ["nature/leaf-storm"], o_flame: ["shadow/shadow-flames"], o_arcane: ["arcane/arcane-orb"],
     a_puddle: ["nature/toxic-puddle"], a_sun: ["holy/sunburst"], a_whirl: ["water/whirlpool"],

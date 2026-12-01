@@ -6,6 +6,8 @@
 // 기술별 효과(VARIANTS)만 다시 뽑을 때는 run() 대신 runVariants()를 부릅니다.
 const REV = "044e12a45dc9cc312cec50ee606dfc98afe5adc2";
 const BASE = `https://cdn.jsdelivr.net/gh/patch-gg/pixelfx@${REV}/src`;
+// pixelfx 원본에 없고 이 저장소에서 만든 효과(wwwroot/lib/pixelfx/src/fx/...)는 게임 서버에서 읽습니다. (게임을 켠 localhost 페이지에서 실행)
+const LOCAL = "/lib/pixelfx/src";
 
 const TYPES = {
     normal: "#9e9e7e", fire: "#e65100", water: "#1e78d6", electric: "#e0a800", grass: "#388e3c", ice: "#00acc1",
@@ -73,7 +75,7 @@ async function save(name, sheet, info) {
 }
 
 // 같은 공격 모양이라도 기술마다 다른 효과를 쓰도록 더 뽑는 회색 효과 시트 (게임에서 타입 색을 곱함)
-// [시트 이름, pixelfx 경로, fps]. 시트를 어떤 기술에 쓰는지는 SurvivalRules.FxFor에서 정합니다.
+// [시트 이름, pixelfx 경로, fps, 원래 색 그대로, 이 저장소에서 만든 효과]. 시트를 어떤 기술에 쓰는지는 SurvivalRules.FxFor에서 정합니다.
 export const VARIANTS = [
     ["s_flame", "fire/flamethrower", 15], ["s_jet", "water/water-jet", 15], ["s_frost", "ice/frost-breath", 15],
     ["b_fireball", "fire/fireball", 15], ["b_ice", "ice/ice-lance", 20], ["b_disc", "projectiles/energy-disc", 20],
@@ -84,6 +86,8 @@ export const VARIANTS = [
     ["n_slam", "impacts/ground-slam", 12], ["n_frost", "ice/frost-nova", 12], ["n_thunder", "lightning/thunderclap", 15],
     ["n_fire", "fire/fire-ring", 10], ["n_dark", "shadow/dark-explosion", 10], ["n_plasma", "explosions/plasma-explosion", 15],
     ["n_splash", "water/splash", 12],
+    // 파도타기류 (서바이벌): 위에서 내려다본 파도. pixelfx 원본에 없어서 직접 만든 효과입니다.
+    ["s_surf", "water/surf-wave", 20, false, true],
     ["c_strike", "lightning/lightning-strike", 12],
     ["o_leaf", "nature/leaf-storm", 12], ["o_flame", "shadow/shadow-flames", 12], ["o_arcane", "arcane/arcane-orb", 12],
     ["a_puddle", "nature/toxic-puddle", 10], ["a_sun", "holy/sunburst", 10], ["a_whirl", "water/whirlpool", 12],
@@ -104,12 +108,15 @@ export const VARIANTS = [
 ];
 
 export async function runVariants(only) {
-    const core = await import(`${BASE}/core/index.js`);
+    const remote = await import(`${BASE}/core/index.js`);
     const GRAY = ["#3a3a3a", "#5a5a5a", "#7c7c7c", "#a0a0a0", "#c4c4c4", "#e0e0e0", "#f4f4f4", "#ffffff"];
     const log = [];
-    for (const [name, path, fps, native] of VARIANTS) {
+    for (const [name, path, fps, native, local] of VARIANTS) {
         if (only && !only.includes(name)) continue;
-        const mod = await import(`${BASE}/fx/${path}.js`);
+        // 직접 만든 효과는 그 효과가 쓰는 로컬 사본의 core로 그립니다.
+        const root = local ? LOCAL : BASE;
+        const core = local ? await import(`${LOCAL}/core/index.js`) : remote;
+        const mod = await import(`${root}/fx/${path}.js`);
         // native: 원래 색 그대로 (머리 위 상태 표시). 나머지는 회색으로 뽑고 게임에서 타입 색 단계를 입힙니다.
         const r = await render(core, mod, native ? { seed: 7 } : { palette: GRAY, sparks: ["#ffffff", "#e0e0e0", "#c4c4c4", "#7c7c7c"], seed: 7 }, fps);
         await save(`pfx_${name}`, r.sheet, r.info);
