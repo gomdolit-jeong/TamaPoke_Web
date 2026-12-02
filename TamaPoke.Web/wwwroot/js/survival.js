@@ -12,6 +12,7 @@ const TUNE = {
     // 세대별 스타팅 포켓몬 9마리, 잉어킹, 전설 11마리를 봇으로 돌려 맞춘 값 (다시 뽑기·기술 진화를 넣은 뒤 다시 맞춤)
     // 봇 기준 10분 클리어: 저주 0단계 87%, 3단계 60%, 5단계 37%. 무한 모드는 보통 16분쯤(12~21분)까지 버팀.
     // 2026-12-02 다시 맞춤 (탄·연쇄 번개 강화 뒤, 포켓몬 25마리, docs/research.md): 저주 0단계 85%, 3단계 47%, 5단계 17%.
+    // 같은 날 저주 체력·수를 낮춤 (SurvivalRules.CURSE_HP 0.12, CURSE_SPAWN 0.08): 3단계 62%, 5단계 30%.
     spawnBase: 1.8, spawnPerSec: 1 / 40, spawnPerMin2: 0.18, spawnMax: 34, // 초당 나오는 적: min(spawnMax, spawnBase + t × spawnPerSec + m² × spawnPerMin2)
     hpBase: 1.04, hpLinear: 0.45, hpSquare: 0.33,        // 적 체력 배수: hpBase × (1 + m × hpLinear + m² × hpSquare). hpBase는 탄·연쇄 번개 강화 뒤 저주 0 클리어 89% → 85%로 맞춘 값
     damageBase: 1.5, damagePerMin: 0.5,                  // 적 공격 배수: damageBase + m × damagePerMin

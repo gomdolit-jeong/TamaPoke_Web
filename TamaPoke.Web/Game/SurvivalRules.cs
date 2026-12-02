@@ -170,8 +170,9 @@ public static class SurvivalRules
 
     // 저주: 시작 전에 0~MAX_CURSE단계를 고릅니다. 1단계마다 적 체력·수·공격·속도가 늘고, 경험치도 더 받습니다.
     public const int MAX_CURSE = 5;
-    public const double CURSE_HP = 0.20;
-    public const double CURSE_SPAWN = 0.12;
+    // 체력·수는 저주를 걸어도 순위 점수(버틴 시간 × (5 + 저주))가 저주 0과 비슷하게 맞춘 값 (예전 0.20·0.12는 저주를 걸수록 점수가 낮았음, docs/research.md)
+    public const double CURSE_HP = 0.12;
+    public const double CURSE_SPAWN = 0.08;
     public const double CURSE_DAMAGE = 0.10;
     public const double CURSE_SPEED = 0.03;
     public const double CURSE_EXP = 0.10;
