@@ -42,6 +42,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: publish/wwwroot
+          # 홈 서버(홈서버매니저)가 이 결과물을 받아 반영하므로 기본 1일 대신 30일 보관
+          retention-days: 30
 
   deploy:
     needs: build
