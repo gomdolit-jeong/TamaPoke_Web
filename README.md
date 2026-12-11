@@ -3,7 +3,7 @@
 브라우저에서 포켓몬을 키우는 다마고치 팬 게임입니다. 설치 없이 PC와 휴대폰에서 바로 할 수 있어요.
 Windows 데스크톱 펫 [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPoke_PC)의 웹 버전입니다.
 
-**▶ 플레이: https://gomdolit-jeong.github.io/TamaPoke_Web/**
+**▶ 플레이: https://tamapoke.gomdolit.com/** (예전 주소 https://gomdolit-jeong.github.io/TamaPoke_Web/ 도 계속 열려요)
 
 > 비공식 비상업 팬 프로젝트입니다. Nintendo, Creatures Inc., GAME FREAK inc., The Pokémon Company와 관련이 없고 승인을 받지 않았습니다.
 
@@ -91,7 +91,7 @@ python tools/make_walk_bg.py                                       # 산책 풀�
 
 A Tamagotchi-style virtual pet fan game you can play in your browser, on desktop or mobile, with nothing to install. It is the web version of the Windows desktop pet [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPoke_PC).
 
-**▶ Play: https://gomdolit-jeong.github.io/TamaPoke_Web/**
+**▶ Play: https://tamapoke.gomdolit.com/** (the old address https://gomdolit-jeong.github.io/TamaPoke_Web/ still works)
 
 Hatch and raise your Pokémon, play mini-games, battle and catch wild Pokémon, challenge 64 gyms, Mega Evolve, and take your party for a walk in a rotatable 2.5D field. Play as a guest with a save in your browser, or sign in with Google to continue on other devices. Available in Korean and English.
 
