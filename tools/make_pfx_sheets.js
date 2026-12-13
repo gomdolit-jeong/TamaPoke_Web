@@ -94,6 +94,10 @@ export const VARIANTS = [
     ["sl_vine", "nature/vine-whip", 20, false, true],
     // 에스퍼·페어리 충격파: 안으로 빨려들었다 터지는 폭발
     ["n_psy", "explosions/implosion", 20, false, true],
+    // 2026-12-14: 비행 충격파(깃털), 독 충격파(산성 웅덩이), 얼음 회전(얼음 결정), 배틀 기 모으기(마법 충전), 배틀 능력치 오르내림(빛 기둥)
+    ["n_feather", "holy/feather-burst", 15, false, true], ["n_acid", "nature/acid-splash", 15, false, true],
+    ["o_ice", "ice/ice-crystal", 12, false, true], ["ch_spell", "arcane/spell-charge", 20, false, true],
+    ["u_bless", "holy/blessing", 15, false, true],
     ["c_strike", "lightning/lightning-strike", 12],
     ["o_leaf", "nature/leaf-storm", 12], ["o_flame", "shadow/shadow-flames", 12], ["o_arcane", "arcane/arcane-orb", 12],
     ["a_puddle", "nature/toxic-puddle", 10], ["a_sun", "holy/sunburst", 10], ["a_whirl", "water/whirlpool", 12],

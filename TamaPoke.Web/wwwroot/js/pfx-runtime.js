@@ -17,6 +17,7 @@ export const SPECS = {
     n_slam: ["impacts/ground-slam"], n_frost: ["ice/frost-nova"], n_thunder: ["lightning/thunderclap"], n_fire: ["fire/fire-ring"],
     n_dark: ["shadow/dark-explosion"], n_plasma: ["explosions/plasma-explosion"], n_splash: ["water/splash"], s_surf: ["water/surf-wave"],
     b_void: ["shadow/void-orb"], b_blizzard: ["ice/blizzard-vortex"], b_twister: ["nature/tornado"], a_poison: ["nature/poison-cloud"], sl_vine: ["nature/vine-whip"], n_psy: ["explosions/implosion"],
+    n_feather: ["holy/feather-burst"], n_acid: ["nature/acid-splash"], o_ice: ["ice/ice-crystal"], ch_spell: ["arcane/spell-charge"], u_bless: ["holy/blessing"],
     c_strike: ["lightning/lightning-strike"],
     o_leaf: ["nature/leaf-storm"], o_flame: ["shadow/shadow-flames"], o_arcane: ["arcane/arcane-orb"],
     a_puddle: ["nature/toxic-puddle"], a_sun: ["holy/sunburst"], a_whirl: ["water/whirlpool"],

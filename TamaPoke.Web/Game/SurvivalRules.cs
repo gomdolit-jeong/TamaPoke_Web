@@ -362,6 +362,9 @@ public static class SurvivalRules
             "bolt" when fx == "w_bolt" && type is PokemonType.Ghost or PokemonType.Dark => "b_void",
             "bolt" when fx == "w_bolt" && type is PokemonType.Poison or PokemonType.Grass && Has("Ball|Bomb|Shot|Sphere|Orb|Seed") => "o_arcane",
             "nova" when fx == "nova" && type is PokemonType.Psychic or PokemonType.Fairy => "n_psy",
+            "nova" when fx == "nova" && type is PokemonType.Flying => "n_feather",   // 깃털이 사방으로 흩날림
+            "nova" when fx == "nova" && type is PokemonType.Poison => "n_acid",      // 산성 웅덩이가 튐
+            "orbit" when fx == "w_orbit" && type is PokemonType.Ice => "o_ice",      // 얼음 결정이 돎
             "bolt" when type is PokemonType.Ice && Has("Blizzard|Icy Wind|Glaciate|Sheer Cold|Powder Snow") => "b_blizzard",
             "bolt" when type is PokemonType.Flying && Has("Hurricane|Twister|Gust|Whirlwind|Aeroblast|Bleakwind Storm|Tailwind") => "b_twister",
             "slash" when type is PokemonType.Grass && Has("Whip|Vine|Lash") => "sl_vine",

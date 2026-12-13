@@ -61,7 +61,11 @@ public sealed partial class PokemonState
             var (_, _, type, color) = MoveLook(skill);
             foreach (string name in SheetsFor(skill))
                 if (!name.StartsWith("st_") && !list.Contains((name, type, color))) list.Add((name, type, color));
+            if (skill.IsCharging && !list.Contains(("ch_spell", type, color))) list.Add(("ch_spell", type, color));
         }
+        // 능력치 오르내림은 어느 기술(특성·도구 포함)에서든 나올 수 있어서 늘 그려 둡니다.
+        list.Add(("u_bless", "statup", STAT_UP_COLOR));
+        list.Add(("u_bless", "statdown", STAT_DOWN_COLOR));
         return list;
     }
 
@@ -199,7 +203,7 @@ public sealed partial class PokemonState
                 // 상대 자리에서 터집니다. 큰 그림은 상대 크기에 맞춰 줄입니다. (번개는 위에서 떨어지므로 발밑 기준)
                 double width = (kind == "nova" ? 120 : 80) * near;
                 double scale = Math.Min(1.0 * near, width / sheet.Fw);
-                double y = main is "c_strike" or "n_slam" or "n_fire" or "n_frost" or "n_splash" ? ty + 22 * near : ty;
+                double y = main is "c_strike" or "n_slam" or "n_fire" or "n_frost" or "n_splash" or "n_acid" ? ty + 22 * near : ty;
                 double turn = main == "w_chain" ? angle : 0;
                 var pfx = new BattlePfx(main, tx, y, scale, false, turn, 1.2, BattleClockMs, image);
                 AddBattlePfx(main, tx, y, scale, angleDeg: turn, speed: 1.2, image: image);
@@ -222,6 +226,43 @@ public sealed partial class PokemonState
                         || (skill.StatTarget == StatTarget.User && skill.Ailment == SkillAilment.None);
         bool onPlayer = selfMove ? userIsPlayer : !userIsPlayer;
         return await PlayAuraFxAsync(skill, fx, image, onPlayer);
+    }
+
+    // 능력치 오르내림: 빛 기둥(u_bless). 오르면 주황 빛이 올라가고, 내리면 파란 빛을 위아래로 뒤집어 내려갑니다.
+    // 색은 타입 대신 정해 둔 색을 쓰므로, 시트 캐시 열쇠도 타입 자리에 "statup"/"statdown"을 씁니다.
+    private const string STAT_UP_COLOR = "#e65100", STAT_DOWN_COLOR = "#1e78d6";
+    private const double STAT_FX_SPEED = 1.5, STAT_FX_WAIT_MS = 900;
+
+    private async Task<bool> PlayStatPfxAsync(bool rose, bool targetIsEnemy)
+    {
+        string? image = await SheetAsync("u_bless", rose ? "statup" : "statdown", rose ? STAT_UP_COLOR : STAT_DOWN_COLOR);
+        if (image is null) return false;
+        var (x, y) = FxCenter(targetIsEnemy);
+        double near = Near(targetIsEnemy);
+        double scale = 1.3 * near;
+        // 기준점이 빛 기둥 아래쪽이라, 오를 때는 발밑에 두고 위로, 내릴 때는 180도 돌리고 좌우를 뒤집어(=위아래 뒤집기) 머리 위에서 아래로
+        if (rose) AddBattlePfx("u_bless", x, y + 26 * near, scale, speed: STAT_FX_SPEED, image: image);
+        else AddBattlePfx("u_bless", x, y - 26 * near, scale, flip: true, angleDeg: 180, speed: STAT_FX_SPEED, image: image);
+        await Task.Delay((int)STAT_FX_WAIT_MS);
+        return true;
+    }
+
+    // 기 모으기(솔라빔처럼 한 턴 모으는 기술): 쓴 쪽 가운데에 기술 타입 색 마법 충전(ch_spell)
+    private const double CHARGE_FX_SPEED = 1.25;
+
+    private async Task<bool> PlayChargePfxAsync(SkillInfo skill, bool userIsPlayer)
+    {
+        var (_, _, type, color) = MoveLook(skill);
+        string? image = await SheetAsync("ch_spell", type, color);
+        if (image is null) return false;
+        bool atEnemy = !userIsPlayer;
+        var (x, y) = FxCenter(atEnemy);
+        double near = Near(atEnemy);
+        // 기준점이 그림 아래쪽이라 빛 가운데가 몸 가운데쯤 오도록 조금 내립니다.
+        var pfx = new BattlePfx("ch_spell", x, y + 12 * near, near * 1.2, false, 0, CHARGE_FX_SPEED, BattleClockMs, image);
+        AddBattlePfx("ch_spell", pfx.X, pfx.Y, pfx.Scale, speed: CHARGE_FX_SPEED, image: image);
+        await Task.Delay((int)pfx.LengthMs);
+        return true;
     }
 
     private async Task<bool> PlayAuraFxAsync(SkillInfo skill, string name, string image, bool onPlayer)

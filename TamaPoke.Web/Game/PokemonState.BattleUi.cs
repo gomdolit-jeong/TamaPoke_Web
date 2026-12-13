@@ -398,11 +398,16 @@ public sealed partial class PokemonState
         if (crit || typeMultiplier > 1) Shake(crit ? 320 : 220, DEFAULT_SHAKE_PX);
     }
 
-    private Task PlayStatFxAsync(bool rose, bool targetIsEnemy) =>
-        PlayBurstAsync(rose ? "fx_stat_up.png" : "fx_stat_down.png", targetIsEnemy);
+    // 능력치 오르내림과 기 모으기: pixelfx 효과(PokemonState.BattleFx.cs)를 먼저 쓰고, 그림을 못 구하면 예전 이펙트로 대신합니다.
+    private async Task PlayStatFxAsync(bool rose, bool targetIsEnemy)
+    {
+        if (await PlayStatPfxAsync(rose, targetIsEnemy)) return;
+        await PlayBurstAsync(rose ? "fx_stat_up.png" : "fx_stat_down.png", targetIsEnemy);
+    }
 
     private async Task PlayChargeFxAsync(SkillInfo skill, bool userIsPlayer)
     {
+        if (await PlayChargePfxAsync(skill, userIsPlayer)) return;
         string image = $"fx_charge_{skill.Type.ToString().ToLowerInvariant()}.png";
         for (int i = 0; i < CHARGE_FX_LOOPS; i++) await PlayBurstAsync(image, targetIsEnemy: !userIsPlayer);
     }
