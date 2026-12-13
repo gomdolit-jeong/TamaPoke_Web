@@ -212,3 +212,8 @@
 - 적용 값은 저주 3·5의 평균 점수가 저주 0과 거의 같음(±3%). 저주는 "같은 점수를 더 짧고 어렵게" 얻는 선택이 되고, 상자·메가 조각 보상은 그대로 더 받음.
 - 공격(+10%)·속도(+3%)·경험치(+10%)는 그대로. 순위 식과 firestore.rules는 바꾸지 않음.
 - 봇 기준이라 사람(특히 휴대폰)은 저주에서 더 불리할 수 있음.
+
+### [2026-12-14] 기술 UI 픽셀아트 아이콘 에셋 (agy 조사 + 일부 직접 확인)
+- **핵심 결론 및 설계 방향:** 지금 레벨업 카드·결과표는 타입별 탄 그림(`ui/fx_shot_{type}.png`, 16px 2프레임)과 이모지(기술 모양 `KindIcon`, 강화)로 그림. 한 팩으로 18타입 + 기술 모양 7 + 강화 6을 다 채우는 공개 라이선스 팩은 없음 → Shikashi(CC BY 4.0)로 기술 모양·강화, 타입은 Kenney 1-Bit(CC0) 색 입히기 또는 직접 그리기가 현실적.
+- **후보 (재배포 가능):** Shikashi's Fantasy Icons Pack FREE (32px 284개, 사용·수정 허용, "Matt Firth (shikashipx)"와 "game-icons.net" 표기 — 직접 확인. 버프·디버프 화살표, 번개 공격·불의 고리·돌풍·지진·사이킥 파동·주먹·베기, 하트·근육·방패·모래시계 포함) / Kenney 1-Bit Pack (16px 1000+, CC0) / 7Soul1 496 icons (34px, CC0, 확인 필요) / DCSS 32x32 Tiles (CC0, 화풍 편차) / Pixelarticons (MIT, 24px 단색 SVG, 자석·시계 같은 UI 기호) / Kyrise 16x16 (CC BY 4.0) / Shade Assorted 16x16 (CC0).
+- **적용 근거/주의사항:** 재배포 금지라 공개 저장소에 못 올림: Dani Melich 30 Magic Spell Icons, Shade Puny Skill Icons, CraftPix·reodesuxz·BDragon1727 아이콘. 포켓몬 공식 타입 아이콘을 베낀 팩(partywhale/pokemon-type-icons 등)은 닌텐도 IP라 제외. 같은 제작자라도 팩마다 라이선스가 다름. Shikashi 새 600 아이콘 팩은 유료(라이선스 따로 확인). OpenGameArt 쪽 라이선스는 내려받을 때 다시 확인.
