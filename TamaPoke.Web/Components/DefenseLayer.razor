@@ -1,0 +1,328 @@
+@using System.Text.Json
+@using TamaPoke.Web.Game
+@using TamaPoke.Web.Utils
+@implements IAsyncDisposable
+@inject Loc Loc
+@inject DefenseService Defense
+@inject SkillDex Skills
+@inject PokemonDex Dex
+@inject IJSRuntime JS
+
+@* 디펜스 화면: 게임은 캔버스(wwwroot/js/defense.js)가 그리고, 웨이브 시작·배속·일시정지·결과는 이 위에 띄웁니다. *@
+<div class="survival-layer defense-layer">
+    <canvas class="survival-canvas defense-canvas" @ref="_canvas"></canvas>
+
+    @if (_isLoading)
+    {
+        <div class="survival-loading" role="status">
+            <span class="survival-loading-ball" aria-hidden="true"></span>
+            <p>@Loc.T("web.defense.loading")</p>
+        </div>
+    }
+    else if (_result is null && !_isPaused)
+    {
+        <div class="defense-controls">
+            @if (_phase == "build")
+            {
+                <button type="button" class="defense-start" @onclick="StartWaveAsync">▶ @string.Format(Loc.T("web.defense.startWave"), _wave + 1)</button>
+            }
+            <button type="button" class="defense-speed @(_speed > 1 ? "is-fast" : "")" aria-label="@Loc.T("web.defense.speed")" title="@Loc.T("web.defense.speed")" @onclick="ToggleSpeedAsync">×@_speed</button>
+            <button type="button" class="defense-pause" aria-label="@Loc.T("web.survival.pause")" title="@Loc.T("web.survival.pause")" @onclick="PauseAsync">⏸</button>
+        </div>
+    }
+
+    @if (_options is { } options && _setup is { } setup && _result is null && !_isPaused)
+    {
+        @* 보상: 포켓몬 카드 3장 중 1장. 같은 포켓몬이 같은 단계로 3마리 모이면 합쳐서 진화합니다. *@
+        <div class="survival-overlay" role="dialog" aria-label="@Loc.T("web.defense.reward")">
+            <h2>@Loc.T("web.defense.reward")</h2>
+            <p class="defense-help">@string.Format(Loc.T("web.defense.reward.help"), setup.MergeCount)</p>
+            @if (options.Any(o => o.Mega >= 0))
+            {
+                <p class="defense-help defense-mega-help">💎 @Loc.T("web.defense.mega.help")</p>
+            }
+            <div class="survival-cards">
+                @for (int i = 0; i < options.Count; i++)
+                {
+                    int index = i;
+                    var option = options[i];
+                    if (option.Line < 0 || option.Line >= setup.Lines.Count) continue;
+                    var line = setup.Lines[option.Line];
+                    if (option.Mega >= 0)
+                    {
+                        @* 메가스톤 카드 (보스 웨이브 보상): 가진 포켓몬 하나를 메가진화 *@
+                        if (line.Megas is not { } megas || option.Mega >= megas.Count) continue;
+                        var mega = megas[option.Mega];
+                        var final = line.Stages[^1];
+                        <button type="button" class="survival-card defense-card-mega" @onclick="() => ChooseAsync(index)">
+                            <span class="survival-card-head">
+                                <PortraitImage SpritePath="@Dex.SpritePath(final.SpeciesId, mega.Form)" Size="32" />
+                                <strong>@mega.Name</strong>
+                                <span class="survival-card-level">💎 MEGA</span>
+                            </span>
+                            <span class="survival-card-tag">
+                                @foreach (var type in mega.Types)
+                                {
+                                    <span class="battle-type battle-type-@type">@Loc.Type(type)</span>
+                                }
+                                💎 @mega.Stone
+                            </span>
+                            <span class="survival-card-desc">
+                                @string.Format(Loc.T("web.defense.mega.desc"), final.Name + (option.Stars > 0 ? $" ★{option.Stars}" : ""))
+                            </span>
+                        </button>
+                        continue;
+                    }
+                    var stage = line.Stages[0];
+                    var skill = Skills.GetSkill(line.Weapon.SkillId);
+                    <button type="button" class="survival-card" @onclick="() => ChooseAsync(index)">
+                        <span class="survival-card-head">
+                            <PortraitImage SpritePath="@($"{stage.SpeciesId:D4}")" Size="32" />
+                            <strong>@stage.Name</strong>
+                            <span class="survival-card-level">@(option.Have > 0 ? $"{option.Have + 1}/{setup.MergeCount}" : "NEW")</span>
+                        </span>
+                        <span class="survival-card-tag">
+                            <span class="battle-type battle-type-@line.Weapon.Type">@Loc.Type(skill?.Type)</span>
+                            @* 항목마다 줄바꿈 없이 묶어서, 줄이 넘치면 "사거리 / 2.4칸"처럼 갈라지지 않고 항목째 다음 줄로 *@
+                            <span class="defense-tag-item">@(skill?.Name ?? "?")</span>
+                            <span class="defense-tag-item">· @SurvivalRules.KindIcon(line.Weapon.Kind) @Loc.T($"web.survival.kind.{line.Weapon.Kind}")</span>
+                            <span class="defense-tag-item">· 📏 @string.Format(Loc.T("web.defense.range"), line.Range.ToString("0.#"))</span>
+                            @if (line.AilmentChance > 0 && skill is not null)
+                            {
+                                <span class="defense-tag-item">· @AilmentHelper.GetAilmentIcon(skill.Ailment) @(line.AilmentChance)%</span>
+                            }
+                        </span>
+                        <span class="survival-card-desc">
+                            @(option.Have + 1 >= setup.MergeCount ? Loc.T("web.defense.reward.merge") : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
+                            @if (line.Owned)
+                            {
+                                <small> · 📘 @Loc.T("web.defense.owned")</small>
+                            }
+                        </span>
+                        @* 시너지 미리보기: 고르면 같은 타입·공격 모양 계열이 몇 종이 되는지 (2종부터 켜짐) *@
+                        <span class="defense-card-syn">
+                            🔗 <span class="@(option.TypeCount >= 2 ? "is-on" : "")">@Loc.Type(line.Weapon.Type) @option.TypeCount</span>
+                            · <span class="@(option.KindCount >= 2 ? "is-on" : "")">@Loc.T($"web.survival.kind.{line.Weapon.Kind}") @option.KindCount</span>
+                        </span>
+                    </button>
+                }
+            </div>
+            <div class="survival-tools">
+                <button type="button" disabled="@(_rerolls <= 0)" @onclick="RerollAsync">🔄 @Loc.T("web.survival.tool.reroll") <small>@_rerolls</small></button>
+            </div>
+            <p class="defense-help">@Loc.T("web.defense.syn.help")</p>
+        </div>
+    }
+
+    @if (_isPaused && _result is null)
+    {
+        <div class="survival-overlay" role="dialog" aria-label="@Loc.T("web.survival.paused")">
+            <h2>@Loc.T("web.survival.paused")</h2>
+            @* 도움말: 항목마다 아이콘·제목·설명 (긴 글 한 덩어리 대신) *@
+            <ul class="defense-guide">
+                @foreach (var (icon, key) in GuideItems)
+                {
+                    <li>
+                        <span class="defense-guide-icon" aria-hidden="true">@icon</span>
+                        <span>
+                            <strong>@Loc.T($"web.defense.guide.{key}.title")</strong>
+                            <span class="defense-guide-text">@Loc.T($"web.defense.guide.{key}")</span>
+                        </span>
+                    </li>
+                }
+            </ul>
+            <div class="survival-buttons">
+                <button type="button" class="pet-prompt-main" @onclick="ResumeAsync">@Loc.T("web.survival.resume")</button>
+                <button type="button" @onclick="QuitAsync">@Loc.T("web.survival.quit")</button>
+            </div>
+        </div>
+    }
+
+    @if (_result is { } result)
+    {
+        <div class="survival-overlay" role="dialog" aria-label="@Loc.T("web.survival.result")">
+            <h2>@Loc.T(result.Cleared ? "web.defense.cleared" : "web.survival.result")</h2>
+            <dl class="survival-stats">
+                <dt>@Loc.T("web.defense.hud.wave")</dt><dd>@result.Wave / @DefenseRules.WAVES</dd>
+                <dt>@Loc.T("web.survival.kills")</dt><dd>@result.Kills</dd>
+                <dt>@Loc.T("web.defense.hud.base")</dt><dd>@result.BaseHp / @DefenseRules.BASE_HP</dd>
+            </dl>
+            @if (_isBest)
+            {
+                <p class="survival-best">@Loc.T("web.survival.newBest")</p>
+            }
+            <ul class="survival-rewards">
+                @foreach (string reward in _rewards)
+                {
+                    <li>@reward</li>
+                }
+            </ul>
+            <div class="survival-buttons">
+                <button type="button" class="pet-prompt-main" disabled="@(!Pet.CanStartDefense)" @onclick="RetryAsync">@Loc.T("web.survival.retry")</button>
+                <button type="button" @onclick="ExitAsync">@Loc.T("web.survival.exit")</button>
+            </div>
+            @if (!Pet.CanStartDefense)
+            {
+                <p class="party-note">@string.Format(Loc.T("web.survival.tired"), DefenseRules.MIN_ENERGY)</p>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
+    [Parameter] public EventCallback OnEnd { get; set; }
+
+    // 일시정지 화면 도움말 항목 (아이콘, 문구 키 web.defense.guide.{key}·.title)
+    private static readonly (string Icon, string Key)[] GuideItems =
+    [
+        ("👆", "place"), ("⏱", "wave"), ("✨", "merge"), ("🔗", "synergy"),
+        ("▲", "preview"), ("🔥", "ailment"), ("👑", "boss"), ("💎", "mega"),
+    ];
+
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<DefenseLayer>? _self;
+    private bool _isLoading = true;
+    private bool _isPaused;
+    private string _phase = "build";
+    private int _wave;
+    private int _speed = 1;
+    private DefenseResult? _result;
+    private List<string> _rewards = [];
+    private bool _isBest;
+    private DefenseSetup? _setup;
+    private List<DefenseOption>? _options;
+    private int _rerolls;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", BuildInfo.Versioned("./js/defense.js"));
+        await StartRunAsync();
+    }
+
+    private async Task StartRunAsync()
+    {
+        _isLoading = true;
+        _result = null;
+        _isPaused = false;
+        _phase = "build";
+        _wave = 0;
+        _speed = 1;
+        StateHasChanged();
+
+        _options = null;
+        _setup = await Defense.BuildSetupAsync(Pet);
+        string json = JsonSerializer.Serialize(_setup, DefenseJsonContext.Default.DefenseSetup);
+        await _module!.InvokeVoidAsync("start", _canvas, json, _self);
+        _isLoading = false;
+        StateHasChanged();
+    }
+
+    // 배치(build) ↔ 전투(wave)가 바뀔 때 defense.js가 알려 줍니다. wave는 다 막아 낸 웨이브 수입니다.
+    [JSInvokable]
+    public void OnPhase(string phase, int wave)
+    {
+        _phase = phase;
+        _wave = wave;
+        StateHasChanged();
+    }
+
+    // 웨이브를 넘기면 defense.js가 보상 카드를 넘겨 줍니다. (JSON: DefenseOption 목록)
+    [JSInvokable]
+    public void OnReward(string json, int rerolls)
+    {
+        _options = JsonSerializer.Deserialize(json, DefenseJsonContext.Default.ListDefenseOption);
+        _rerolls = rerolls;
+        StateHasChanged();
+    }
+
+    private async Task RerollAsync()
+    {
+        if (_module is null || _rerolls <= 0) return;
+        await _module.InvokeAsync<bool>("reroll");
+    }
+
+    private async Task ChooseAsync(int index)
+    {
+        _options = null;
+        if (_module is not null) await _module.InvokeVoidAsync("choose", index);
+    }
+
+    [JSInvokable]
+    public void OnPauseChanged(bool paused)
+    {
+        _isPaused = paused;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnGameOver(string json)
+    {
+        var result = JsonSerializer.Deserialize(json, DefenseJsonContext.Default.DefenseResult);
+        if (result is null || _result is not null) return;
+        _result = DefenseRules.Clamp(result);
+        _isPaused = false;
+        _options = null;
+        (_rewards, _isBest) = Pet.FinishDefense(_result);
+        StateHasChanged();
+    }
+
+    private async Task StartWaveAsync()
+    {
+        if (_module is null) return;
+        if (await _module.InvokeAsync<bool>("startWave")) _phase = "wave";
+    }
+
+    private async Task ToggleSpeedAsync()
+    {
+        _speed = _speed == 1 ? 2 : 1;
+        if (_module is not null) await _module.InvokeVoidAsync("setSpeed", _speed);
+    }
+
+    private async Task PauseAsync()
+    {
+        _isPaused = true;
+        if (_module is not null) await _module.InvokeVoidAsync("setPaused", true);
+    }
+
+    private async Task ResumeAsync()
+    {
+        _isPaused = false;
+        if (_module is not null) await _module.InvokeVoidAsync("setPaused", false);
+    }
+
+    private async Task QuitAsync()
+    {
+        _isPaused = false;
+        if (_module is not null) await _module.InvokeVoidAsync("quit");
+    }
+
+    private async Task RetryAsync()
+    {
+        if (!Pet.CanStartDefense) return;
+        await StartRunAsync();
+    }
+
+    private async Task ExitAsync()
+    {
+        if (_module is not null) await _module.InvokeVoidAsync("stop");
+        await OnEnd.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("stop");
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

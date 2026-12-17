@@ -111,6 +111,9 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
 
     private readonly Dictionary<int, int[]> _rolled = [];
 
+    // 다음에 PickFor를 부르면 기술을 새로 뽑습니다. (디펜스가 타워 기술을 뽑은 뒤 서바이벌 고르는 화면에 남지 않도록)
+    public void ForgetMoves(int speciesId) => _rolled.Remove(speciesId);
+
     private List<SkillInfo> PickMoves(int speciesId, PokemonType type1, PokemonType type2)
     {
         if (!_rolled.TryGetValue(speciesId, out var ids))
@@ -295,7 +298,7 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
         return new SurvivalEnemy(speciesId, dex.GetName(speciesId, Utils.L.Language), sprite, hp, speed, damage, eff);
     }
 
-    private async Task<SurvivalSprite?> LoadSpriteAsync(string path, string fallback, int action)
+    internal async Task<SurvivalSprite?> LoadSpriteAsync(string path, string fallback, int action)
     {
         foreach (string candidate in path == fallback ? [path] : new[] { path, fallback })
         {

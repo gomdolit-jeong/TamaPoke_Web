@@ -1,0 +1,129 @@
+namespace TamaPoke.Web.Game;
+
+// 디펜스 준비: 후보 풀에서 이번 판의 포켓몬(진화 계열)을 뽑고, 적 포켓몬과 스프라이트, 타입 상성을 준비합니다.
+// 능력치와 기술은 서바이벌과 같은 기준(Lv.50, 개체값 15, SurvivalService.PickFor)입니다. 육성 데이터는 쓰지 않습니다.
+public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalService survival)
+{
+    private const int ROSTER_SIZE = 12;
+    private const int BASE_GENE = 15;
+
+    public async Task<DefenseSetup> BuildSetupAsync(PokemonState pet)
+    {
+        var random = new Random();
+        var pool = DefenseRules.BuildPool(pet.SurvivalCandidates, dex, random);
+        var picks = DefenseRules.PickTowers(pool, DefenseRules.POOL_LINES, random);
+
+        var lines = (await Task.WhenAll(picks.Select(p => BuildLineAsync(pet, p.SpeciesId, p.Owned, random)))).ToList();
+        var weapons = lines.Select(l => l.Weapon).ToList();
+
+        int[] roster = dex.PickSurvivalRoster(pet.Settings.SelectedGenerations, ROSTER_SIZE, random);
+        var enemies = (await Task.WhenAll(roster.Select(id => BuildEnemyAsync(id, weapons, isBoss: false)))).ToList();
+        var withSprite = enemies.Where(e => e.Sprite is not null).ToList();
+        if (withSprite.Count > 0) enemies = withSprite;
+
+        var bosses = (await Task.WhenAll(dex.PickSurvivalBosses(pet.Settings.SelectedGenerations, DefenseRules.BossWaves.Length, random)
+            .Select(id => BuildEnemyAsync(id, weapons, isBoss: true)))).ToList();
+        while (bosses.Count < DefenseRules.BossWaves.Length) bosses.Add(bosses[^1]);
+
+        return new DefenseSetup(lines, enemies, bosses, DefenseRules.START_TOWERS, DefenseRules.MERGE_COUNT, DefenseRules.MAX_RANK,
+            DefenseRules.STAR_POWER, DefenseRules.BossWaves, DefenseRules.WAVES, DefenseRules.BASE_HP, pet.IsMuted,
+            new Dictionary<string, string>
+            {
+                ["wave"] = Utils.L.T("web.defense.hud.wave"),
+                ["base"] = Utils.L.T("web.defense.hud.base"),
+                ["bench"] = Utils.L.T("web.defense.bench"),
+                ["place"] = Utils.L.T("web.defense.hint.place"),
+                ["move"] = Utils.L.T("web.defense.hint.move"),
+                ["boss"] = Utils.L.T("web.defense.boss"),
+                ["evolve"] = Utils.L.T("web.defense.evolve"),
+                ["star"] = Utils.L.T("web.defense.star"),
+                ["clear"] = Utils.L.T("web.defense.waveClear"),
+                ["next"] = Utils.L.T("web.defense.next"),
+                ["mega"] = Utils.L.T("web.defense.mega.banner"),
+            }
+            // 시너지 표시: 기술 타입 이름, 공격 모양 이름과 효과
+            .Concat(lines.Select(l => l.Weapon.Type).Distinct().Select(t => KeyValuePair.Create($"type.{t}", Utils.L.T($"web.type.{t}"))))
+            .Concat(DefenseRules.KindRange.Keys.SelectMany(k => new[]
+            {
+                KeyValuePair.Create($"kind.{k}", $"{SurvivalRules.KindIcon(k)} {Utils.L.T($"web.survival.kind.{k}")}"),
+                KeyValuePair.Create($"syn.{k}", Utils.L.T($"web.defense.syn.{k}")),
+            }))
+            .ToDictionary(p => p.Key, p => p.Value));
+    }
+
+    // 진화 계열 하나: 처음 모습부터 MAX_RANK번 진화한 모습까지. 갈래가 여럿이면 무작위로 하나를 고릅니다.
+    private async Task<DefenseLine> BuildLineAsync(PokemonState pet, int speciesId, bool owned, Random random)
+    {
+        var pick = survival.PickFor(pet, speciesId);
+        survival.ForgetMoves(speciesId);
+        // 첫 기술은 내 타입 공격 기술입니다. (변화 기술·오라가 아닌 것, SurvivalService.RollMoves) 없으면 몸통박치기
+        var weapon = pick.Weapons.FirstOrDefault()
+            ?? SurvivalRules.WeaponFor(skills.GetSkill(SurvivalRules.DEFAULT_SKILL_ID)!, false);
+
+        var ids = new List<int> { speciesId };
+        while (ids.Count <= DefenseRules.MAX_RANK && dex.GetEvolution(ids[^1]) is { NextSpeciesIds.Length: > 0 } evolution)
+        {
+            var next = evolution.NextSpeciesIds.Where(id => dex.Get(id)?.HasSprite == true).ToArray();
+            if (next.Length == 0) break;
+            ids.Add(next[random.Next(next.Length)]);
+        }
+
+        // 처음 모습이 지금 키우는 포켓몬이면 그 모습(폼·이로치) 그대로 보여 줍니다.
+        var stages = await Task.WhenAll(ids.Select(async (id, i) =>
+        {
+            string path = i == 0 ? pick.SpritePath : $"{id:D4}";
+            var idle = await survival.LoadSpriteAsync(path, $"{id:D4}", Sprites.PokemonAnim.IDLE);
+            var (power, rate) = StatsOf(id);
+            return new DefenseStage(id, dex.GetName(id, Utils.L.Language), idle, power, rate);
+        }));
+        var skill = skills.GetSkill(weapon.SkillId);
+        var (ailment, chance) = DefenseRules.AilmentFor(skill);
+        return new DefenseLine([.. stages], weapon, owned, DefenseRules.RangeFor(weapon, skills.GetTarget(weapon.SkillId),
+            skill?.Category ?? SkillCategory.Status), ailment, chance, await BuildMegasAsync(pet, ids[^1]));
+    }
+
+    // 마지막 단계 포켓몬의 메가진화 폼 (이미지가 있는 것만). 메가링·메가스톤 보유와는 상관없이, 디펜스 안에서 보스 보상으로 얻습니다.
+    private async Task<List<DefenseMega>> BuildMegasAsync(PokemonState pet, int speciesId)
+    {
+        var forms = pet.Megas.GetAvailableForms(speciesId);
+        return [.. await Task.WhenAll(forms.Select(async form =>
+        {
+            var idle = await survival.LoadSpriteAsync(dex.SpritePath(speciesId, form.Form), $"{speciesId:D4}", Sprites.PokemonAnim.IDLE);
+            var (power, rate) = StatsOf(Math.Max(form.BaseAtk, form.BaseSpA), form.BaseSpeed);
+            var types = new[] { form.Type1, form.Type2 }.Where(t => t != PokemonType.None).Distinct().Select(t => t.ToString().ToLowerInvariant()).ToList();
+            return new DefenseMega(form.Form, pet.Megas.DisplayName(form), idle, power, rate, types, form.StoneName);
+        }))];
+    }
+
+    private (double Power, double Rate) StatsOf(int speciesId)
+    {
+        var info = dex.Get(speciesId);
+        return StatsOf(Math.Max(info?.BaseAtk ?? 50, info?.BaseSpA ?? 50), info?.BaseSpeed ?? 50);
+    }
+
+    private static (double Power, double Rate) StatsOf(int baseAttack, int baseSpeed)
+    {
+        int attack = BattleCalculator.Stat(baseAttack, BASE_GENE, SurvivalService.BASE_LEVEL);
+        int speed = BattleCalculator.Stat(baseSpeed, BASE_GENE, SurvivalService.BASE_LEVEL);
+        return (0.8 + attack / 200.0, 0.85 + speed / 400.0);
+    }
+
+    private async Task<DefenseEnemy> BuildEnemyAsync(int speciesId, List<SurvivalWeapon> weapons, bool isBoss)
+    {
+        var info = dex.Get(speciesId);
+        string path = $"{speciesId:D4}";
+        var sprite = await survival.LoadSpriteAsync(path, path, Sprites.PokemonAnim.WALK);
+
+        double[] eff = weapons.Select(w =>
+        {
+            var type = Enum.TryParse<PokemonType>(w.Type, ignoreCase: true, out var t) ? t : PokemonType.Normal;
+            return DefenseRules.Effectiveness(TypeMatchupHelper.GetMultiplier(type, info?.Type1 ?? PokemonType.None)
+                * TypeMatchupHelper.GetMultiplier(type, info?.Type2 ?? PokemonType.None));
+        }).ToArray();
+
+        // 체력은 종족값만 반영하고, 웨이브·보스 배수는 게임(defense.js)이 곱합니다. 속도는 1초에 지나가는 칸 수입니다.
+        double hp = 40 + (info?.BaseHp ?? 50) * 0.6;
+        double speed = Math.Clamp(0.9 + (info?.BaseSpeed ?? 50) * 0.006, 1.0, isBoss ? 1.1 : 1.6);
+        return new DefenseEnemy(speciesId, dex.GetName(speciesId, Utils.L.Language), sprite, hp, speed, eff);
+    }
+}

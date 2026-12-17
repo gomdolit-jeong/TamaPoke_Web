@@ -72,6 +72,7 @@ public sealed class SkillInfo
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(List<SkillInfo>))]
 [JsonSerializable(typeof(Dictionary<int, int[][]>), TypeInfoPropertyName = "Learnsets")]
+[JsonSerializable(typeof(Dictionary<int, string>), TypeInfoPropertyName = "MoveTargets")]
 internal sealed partial class SkillJsonContext : JsonSerializerContext;
 
 public readonly record struct LearnMove(int Level, int MoveId);
@@ -93,6 +94,7 @@ public sealed class SkillDex(HttpClient http)
     private Dictionary<int, SkillInfo> _moves = [];
     private Dictionary<int, LearnMove[]> _learnsets = [];
     private Dictionary<int, (int MoveId, int Weight)[]> _famous = [];
+    private Dictionary<int, string> _targets = [];
 
     public async Task InitializeAsync()
     {
@@ -117,7 +119,20 @@ public sealed class SkillDex(HttpClient http)
         {
             _famous = [];
         }
+
+        // 기술 대상 (tools/make_move_targets.py, PokéAPI). 디펜스 사거리에만 쓰고, 없으면 모두 상대 하나로 봅니다.
+        try
+        {
+            _targets = await http.GetFromJsonAsync(BuildInfo.Versioned("data/move_targets.json"), SkillJsonContext.Default.MoveTargets) ?? [];
+        }
+        catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException)
+        {
+            _targets = [];
+        }
     }
+
+    // 공격 기술이 닿는 대상: single(상대 하나), spread(상대 전체), field(자신 말고 모두), rampage(무작위 상대), counter(반격), self
+    public string GetTarget(int moveId) => _targets.GetValueOrDefault(moveId) ?? "single";
 
     // 실전(Pokémon Showdown 랜덤 배틀)에서 이 포켓몬이 자주 쓰는 기술과 그 무게. 무게가 큰 순서입니다.
     public IReadOnlyList<(int MoveId, int Weight)> GetFamousMoves(int speciesId) => _famous.GetValueOrDefault(speciesId) ?? [];

@@ -37,6 +37,10 @@ else if (_pet.IsSurviving)
 {
     <SurvivalLayer Pet="_pet" OnEnd="() => _pet.EndSurvival()" />
 }
+else if (_pet.IsDefending)
+{
+    <DefenseLayer Pet="_pet" OnEnd="() => _pet.EndDefense()" />
+}
 else if (ShowTitle)
 {
     <TitleScreen CanSignIn="CloudSave.Status != CloudStatus.Unavailable"
@@ -262,7 +266,7 @@ else
         }
     </section>
 
-    <PetMenu Pet="_pet" OnOpenDex="OpenDex" OnOpenProfile="OpenProfile" OnOpenParty="OpenParty" OnOpenGym="OpenGym" OnOpenArena="OpenArena" OnOpenSurvival="OpenSurvival" OnStartWalk="StartWalk" OnOpenSettings="OpenSettings" OnOpenBag="OpenBag" OnStartBattle="StartBattle" OnToggleMute="ToggleMute" OnToggleLanguage="ToggleLanguageAsync">
+    <PetMenu Pet="_pet" OnOpenDex="OpenDex" OnOpenProfile="OpenProfile" OnOpenParty="OpenParty" OnOpenGym="OpenGym" OnOpenArena="OpenArena" OnOpenSurvival="OpenSurvival" OnStartDefense="StartDefense" OnStartWalk="StartWalk" OnOpenSettings="OpenSettings" OnOpenBag="OpenBag" OnStartBattle="StartBattle" OnToggleMute="ToggleMute" OnToggleLanguage="ToggleLanguageAsync">
         <Cloud>
             @if (CloudSave.IsSignedIn)
             {
@@ -545,6 +549,13 @@ else
         PlaySound(SoundEffects.Tap);
         CloseSidePanels();
         _isSurvivalOpen = true;
+    }
+
+    // 디펜스는 1단계라 고르는 화면 없이 바로 시작합니다. (타워는 도감에서 무작위)
+    private void StartDefense()
+    {
+        CloseSidePanels();
+        if (_pet!.BeginDefense()) PlaySound(SoundEffects.Play);
     }
 
     private void StartSurvival(int speciesId)

@@ -16,6 +16,7 @@ builder.Services.AddScoped<SaveStore>();
 builder.Services.AddScoped<CloudSave>();
 builder.Services.AddScoped<ArenaService>();
 builder.Services.AddScoped<SurvivalService>();
+builder.Services.AddScoped<DefenseService>();
 builder.Services.AddScoped<SoundPlayer>();
 builder.Services.AddScoped<SpriteLoader>();
 builder.Services.AddScoped<PokemonDex>();

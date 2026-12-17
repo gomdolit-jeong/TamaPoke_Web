@@ -2901,5 +2901,5 @@ class Game {
     }
 }
 
-// 배틀 화면(wwwroot/js/battle-fx.js)도 같은 효과 시트와 타입 색을 씁니다.
-export { PFX, rampHex };
+// 배틀 화면(wwwroot/js/battle-fx.js)과 디펜스(wwwroot/js/defense.js)도 같은 효과 시트와 타입 색을 씁니다.
+export { PFX, rampHex, rampOf, fxOf, HIT_FX, HIT_SIZE, CAST_FX, PFX_CUT, PFX_TALL, SLASH_TURN, SLASH_FLAT, ROUND_BOLT, LIVE_FX_BUDGET_MS };
