@@ -5,6 +5,8 @@ Windows 데스크톱 펫 [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPok
 
 **▶ 플레이: https://tamapoke.gomdolit.com/** (예전 주소 https://gomdolit-jeong.github.io/TamaPoke_Web/ 도 계속 열려요)
 
+**💻 PC 오프라인 버전(Windows): https://github.com/gomdolit-jeong/TamaPoke_PC/releases/latest** (인터넷 없이 바탕화면에서 키우는 데스크톱 펫)
+
 > 비공식 비상업 팬 프로젝트입니다. Nintendo, Creatures Inc., GAME FREAK inc., The Pokémon Company와 관련이 없고 승인을 받지 않았습니다.
 
 ## 주요 기능
