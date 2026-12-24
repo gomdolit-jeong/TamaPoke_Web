@@ -1,0 +1,83 @@
+@using TamaPoke.Web.Game
+@using TamaPoke.Web.Utils
+@inject Loc Loc
+
+@* 디펜스 준비 창: 난이도를 고르고 시작합니다. 서바이벌 준비 창과 같은 모양입니다. *@
+<div class="arena-backdrop" @onclick="OnClose"></div>
+<section class="pet-panel arena-panel defense-panel" role="dialog" aria-label="@Loc.T("web.defense.title")">
+    <header class="pet-panel-header">
+        <h2>@Loc.T("web.defense.title")</h2>
+        <button type="button" class="pet-close" aria-label="@Loc.T("common.close")" title="@Loc.T("common.close")" @onclick="OnClose"></button>
+    </header>
+
+    <div class="arena-body">
+        <p class="defense-intro">@string.Format(Loc.T("web.defense.intro"), DefenseRules.WAVES)</p>
+        <h3>@Loc.T("web.defense.level")</h3>
+        <div class="defense-levels" role="group" aria-label="@Loc.T("web.defense.level")">
+            @for (int i = 0; i < DefenseRules.Levels.Length; i++)
+            {
+                int level = i;
+                bool selected = Pet.DefenseDifficulty == level;
+                int best = Pet.DefenseBestOf(level);
+                <button type="button" class="defense-level is-level-@level @(selected ? "is-selected" : "")" aria-pressed="@(selected ? "true" : "false")"
+                        @onclick="() => { Pet.DefenseDifficulty = level; Pet.NeedsSave = true; }">
+                    <span class="defense-level-head">
+                        <strong>@Loc.T($"web.defense.level.{level}")</strong>
+                        <span>@(best > 0 ? $"{(best >= DefenseRules.WAVES ? "🏆" : "🏅")} {string.Format(Loc.T("web.defense.best"), best)}" : Loc.T("web.defense.best.none"))</span>
+                    </span>
+                    <span class="defense-level-desc">@LevelText(DefenseRules.Levels[level])</span>
+                    @if (DefenseRules.Levels[level].Adapt > 0)
+                    {
+                        <span class="defense-level-desc">⚠️ @string.Format(Loc.T("web.defense.level.adapt"), Percent(DefenseRules.Levels[level].Adapt))</span>
+                    }
+                </button>
+            }
+        </div>
+
+        <details class="arena-info">
+            <summary>@Loc.T("web.survival.info")</summary>
+            <DefenseGuide />
+        </details>
+    </div>
+
+    <div class="survival-start">
+        <button type="button" class="arena-random" disabled="@(!Pet.CanStartDefense)" @onclick="OnStart">
+            @string.Format(Loc.T("web.defense.startWith"), Loc.T($"web.defense.level.{Pet.DefenseDifficulty}"))
+        </button>
+        @if (StartProblem is { } problem)
+        {
+            <p class="arena-message is-warning">@problem</p>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnStart { get; set; }
+
+    private static int Percent(double rate) => (int)Math.Round(rate * 100);
+
+    // "적 체력 +5% · 적 수 +5% · 기지 체력 16" (보통과 같은 것은 뺌)
+    private string LevelText(DefenseLevel level)
+    {
+        var parts = new List<string>();
+        void Add(string key, double mul)
+        {
+            if (mul != 1) parts.Add(string.Format(Loc.T($"web.defense.level.{key}"), $"{Percent(mul - 1):+0;-0}%"));
+        }
+        Add("hp", level.Hp);
+        Add("count", level.Count);
+        Add("speed", level.Speed);
+        if (parts.Count == 0) parts.Add(Loc.T("web.defense.level.normal"));
+        parts.Add(string.Format(Loc.T("web.defense.level.base"), level.BaseHp));
+        return string.Join(" · ", parts);
+    }
+
+    // 시작할 수 없는 이유 (자고 있거나, 기력이 모자라거나, 다른 활동 중)
+    private string? StartProblem =>
+        Pet.CanStartDefense ? null
+        : Pet.IsSleeping ? Loc.T("web.survival.sleeping")
+        : Pet.CanStartActivity ? string.Format(Loc.T("web.survival.tired"), DefenseRules.MIN_ENERGY)
+        : Loc.T("web.survival.busy");
+}

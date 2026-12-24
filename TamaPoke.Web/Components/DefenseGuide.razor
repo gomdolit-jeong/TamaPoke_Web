@@ -1,0 +1,29 @@
+@using TamaPoke.Web.Utils
+@inject Loc Loc
+
+@* 디펜스 도움말: 항목마다 아이콘·제목·설명. 준비 창과 일시정지 화면이 같이 씁니다. *@
+<ul class="defense-guide">
+    @ChildContent
+    @foreach (var (icon, key) in Items)
+    {
+        <li>
+            <span class="defense-guide-icon" aria-hidden="true">@icon</span>
+            <span>
+                <strong>@Loc.T($"web.defense.guide.{key}.title")</strong>
+                <span class="defense-guide-text">@Loc.T($"web.defense.guide.{key}")</span>
+            </span>
+        </li>
+    }
+</ul>
+
+@code {
+    // 도움말보다 먼저 보여 줄 항목 (일시정지 화면의 지닌 물건·거래)
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // 아이콘, 문구 키 web.defense.guide.{key}·.title
+    private static readonly (string Icon, string Key)[] Items =
+    [
+        ("👆", "place"), ("⏱", "wave"), ("✨", "merge"), ("🔗", "synergy"), ("▲", "preview"), ("🎯", "aim"), ("🔥", "ailment"),
+        ("👑", "boss"), ("🎒", "held"), ("💎", "mega"), ("🤝", "deal"), ("⚠️", "adapt"), ("♾️", "endless"),
+    ];
+}

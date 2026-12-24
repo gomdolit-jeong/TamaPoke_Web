@@ -162,7 +162,7 @@
                                     <small class="survival-first">@Loc.T("web.survival.first")</small>
                                 }
                             </span>
-                            <span class="survival-weapon-kind">@SurvivalRules.KindIcon(weapon.Kind) @Loc.T($"web.survival.kind.{weapon.Kind}") · @Loc.T($"web.survival.kind.{weapon.Kind}.desc")</span>
+                            <span class="survival-weapon-kind">@SurvivalRules.KindText(weapon) · @SurvivalRules.DescText(weapon)</span>
                         </li>
                     }
                 </ul>
@@ -209,6 +209,11 @@
                 }
             </div>
             <p class="survival-curse-desc">@CurseText</p>
+            @if (Math.Clamp(Pet.SurvivalCurse, 0, SurvivalRules.MAX_CURSE) is > 0 and var chosenCurse)
+            {
+                @* 이 단계에서 새로 더해지는 규칙 (앞 단계 규칙도 그대로) *@
+                <p class="survival-curse-desc survival-curse-rule"><strong>@Loc.T("web.survival.curse.rule")</strong> @Loc.T($"web.survival.curse.rule{chosenCurse}")@(chosenCurse > 1 ? " " + Loc.T("web.survival.curse.ruleMore") : "")</p>
+            }
             <button type="button" class="arena-random" disabled="@(!Pet.CanStartSurvival || Selected is null)" @onclick="() => OnStart.InvokeAsync(_selected)">
                 @(Selected is { } chosen ? string.Format(Loc.T("web.survival.startWith"), Dex.GetName(chosen.SpeciesId, Loc.Language)) : Loc.T("web.survival.start"))
             </button>

@@ -3834,6 +3834,35 @@ nav.pet-menu .menu-arena {
     border-color: var(--tp-gold-dark);
 }
 
+/* 지닌 물건 도트 아이콘 (ui/held_items.png, 한 칸 12x12점을 2배로. --held: 칸 번호) */
+.held-icon {
+    display: inline-block;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: url("../ui/held_items.png") calc(var(--held) * -24px) 0 / auto 24px no-repeat;
+    image-rendering: pixelated;
+    vertical-align: middle;
+}
+
+    .survival-card-icon.held-icon {
+        width: 24px;
+        height: 24px;
+        border: 3px solid #4fb6d3;
+        background-color: #e4f6f9;
+    }
+
+.survival-card-level.held-tag {
+    background: #2389a6;
+}
+
+/* 일시정지 화면의 지닌 물건 한 줄 */
+.held-row {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+}
+
 .survival-card-level {
     padding: 0 0.375rem;
     border-radius: 0.25rem;
@@ -4171,6 +4200,14 @@ nav.pet-menu .menu-arena {
     color: var(--tp-ink-soft, #6b5a48);
 }
 
+/* 저주 단계에서 새로 더해지는 규칙 */
+.survival-curse-rule strong {
+    padding: 0 0.25rem;
+    border-radius: 0.25rem;
+    background: #c62828;
+    color: #fff;
+}
+
         .survival-start .arena-random:disabled {
             opacity: 0.5;
             cursor: default;
@@ -4469,7 +4506,84 @@ nav.pet-menu .menu-arena {
         background: #ffcc80;
     }
 
-/* 일시정지 화면 도움말: 항목 목록 (넘치면 목록만 스크롤) */
+/* 위험한 거래 카드: 보상은 초록, 위험은 붉게 */
+.defense-card-deal {
+    border-color: #c2410c;
+}
+
+    .defense-card-deal .defense-deal-gain {
+        color: #1f6b34;
+        font-weight: 700;
+    }
+
+    .defense-card-deal .defense-deal-risk {
+        color: #a3210f;
+        font-weight: 700;
+    }
+
+/* 준비 창: 난이도 고르기 */
+.defense-intro {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: keep-all;
+}
+
+.defense-levels {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.defense-level {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--tp-line);
+    border-left-width: 8px;
+    border-radius: 0.5rem;
+    background: var(--tp-cream);
+    color: var(--tp-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .defense-level.is-level-0 { border-left-color: #43a047; }
+    .defense-level.is-level-1 { border-left-color: #1e88e5; }
+    .defense-level.is-level-2 { border-left-color: #fb8c00; }
+    .defense-level.is-level-3 { border-left-color: #c62828; }
+
+    .defense-level.is-selected {
+        background: #fff3c4;
+        box-shadow: 0 0 0 2px var(--tp-gold);
+    }
+
+.defense-level-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 13px;
+}
+
+    .defense-level-head strong {
+        font-size: 16px;
+    }
+
+.defense-level-desc {
+    font-size: 13px;
+    line-height: 1.45;
+    word-break: keep-all;
+}
+
+.defense-panel .defense-guide {
+    width: 100%;
+    max-height: none;
+    margin-top: 0.5rem;
+    color: #fff;
+}
+
+/* 도움말: 항목 목록. 일시정지 화면에서는 넘치면 목록만 스크롤 */
 .defense-guide {
     list-style: none;
     margin: 0;

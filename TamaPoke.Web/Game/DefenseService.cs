@@ -25,8 +25,9 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
             .Select(id => BuildEnemyAsync(id, weapons, isBoss: true)))).ToList();
         while (bosses.Count < DefenseRules.BossWaves.Length) bosses.Add(bosses[^1]);
 
+        var level = DefenseRules.Levels[Math.Clamp(pet.DefenseDifficulty, 0, DefenseRules.Levels.Length - 1)];
         return new DefenseSetup(lines, enemies, bosses, DefenseRules.START_TOWERS, DefenseRules.MERGE_COUNT, DefenseRules.MAX_RANK,
-            DefenseRules.STAR_POWER, DefenseRules.BossWaves, DefenseRules.WAVES, DefenseRules.BASE_HP, pet.IsMuted,
+            DefenseRules.STAR_POWER, DefenseRules.BossWaves, DefenseRules.WAVES, level.BaseHp, pet.IsMuted,
             new Dictionary<string, string>
             {
                 ["wave"] = Utils.L.T("web.defense.hud.wave"),
@@ -40,6 +41,11 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
                 ["clear"] = Utils.L.T("web.defense.waveClear"),
                 ["next"] = Utils.L.T("web.defense.next"),
                 ["mega"] = Utils.L.T("web.defense.mega.banner"),
+                ["sash"] = Utils.L.T("web.held.sashUsed"),
+                ["adapt"] = Utils.L.T("web.defense.adapt"),
+                ["aim.first"] = Utils.L.T("web.defense.aim.first"),
+                ["aim.strong"] = Utils.L.T("web.defense.aim.strong"),
+                ["aim.near"] = Utils.L.T("web.defense.aim.near"),
                 // 포켓몬 설명 상자 (defense.js drawInfo)
                 ["range"] = Utils.L.T("web.defense.range"),
                 ["ail.burn"] = Utils.L.T("ailment.name.burn"),
@@ -50,13 +56,17 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
             }
             // 시너지 표시: 기술 타입 이름, 공격 모양 이름과 효과
             .Concat(lines.Select(l => l.Weapon.Type).Distinct().Select(t => KeyValuePair.Create($"type.{t}", Utils.L.T($"web.type.{t}"))))
+            .Concat(DefenseRules.Deals.Select(d => KeyValuePair.Create($"deal.{d}", Utils.L.T($"web.defense.deal.{d}"))))
             .Concat(DefenseRules.KindRange.Keys.SelectMany(k => new[]
             {
                 KeyValuePair.Create($"kind.{k}", $"{SurvivalRules.KindIcon(k)} {Utils.L.T($"web.survival.kind.{k}")}"),
                 KeyValuePair.Create($"syn.{k}", Utils.L.T($"web.defense.syn.{k}")),
                 KeyValuePair.Create($"desc.{k}", Utils.L.T($"web.defense.kind.{k}")),
             }))
-            .ToDictionary(p => p.Key, p => p.Value));
+            .ToDictionary(p => p.Key, p => p.Value))
+        {
+            Level = level,
+        };
     }
 
     // 진화 계열 하나: 처음 모습부터 MAX_RANK번 진화한 모습까지. 갈래가 여럿이면 무작위로 하나를 고릅니다.

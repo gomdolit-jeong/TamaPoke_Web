@@ -138,6 +138,10 @@ else
         {
             <SurvivalPanel Pet="_pet" OnClose="() => _isSurvivalOpen = false" OnStart="StartSurvival" />
         }
+        else if (_isDefenseOpen)
+        {
+            <DefensePanel Pet="_pet" OnClose="() => _isDefenseOpen = false" OnStart="StartDefense" />
+        }
         else if (_isSettingsOpen)
         {
             <SettingsPanel Pet="_pet" OnClose="() => _isSettingsOpen = false" ReplaceSave="ReloadWithSaveAsync" />
@@ -266,7 +270,7 @@ else
         }
     </section>
 
-    <PetMenu Pet="_pet" OnOpenDex="OpenDex" OnOpenProfile="OpenProfile" OnOpenParty="OpenParty" OnOpenGym="OpenGym" OnOpenArena="OpenArena" OnOpenSurvival="OpenSurvival" OnStartDefense="StartDefense" OnStartWalk="StartWalk" OnOpenSettings="OpenSettings" OnOpenBag="OpenBag" OnStartBattle="StartBattle" OnToggleMute="ToggleMute" OnToggleLanguage="ToggleLanguageAsync">
+    <PetMenu Pet="_pet" OnOpenDex="OpenDex" OnOpenProfile="OpenProfile" OnOpenParty="OpenParty" OnOpenGym="OpenGym" OnOpenArena="OpenArena" OnOpenSurvival="OpenSurvival" OnOpenDefense="OpenDefense" OnStartWalk="StartWalk" OnOpenSettings="OpenSettings" OnOpenBag="OpenBag" OnStartBattle="StartBattle" OnToggleMute="ToggleMute" OnToggleLanguage="ToggleLanguageAsync">
         <Cloud>
             @if (CloudSave.IsSignedIn)
             {
@@ -308,6 +312,7 @@ else
     private bool _isGymOpen;
     private bool _isArenaOpen;
     private bool _isSurvivalOpen;
+    private bool _isDefenseOpen;
     private bool _isOtherTabActive;
     private const double CeremonySpriteSize = 110;
     private DotNetObjectReference<Home>? _pageRef;
@@ -527,6 +532,7 @@ else
         _isGymOpen = false;
         _isArenaOpen = false;
         _isSurvivalOpen = false;
+        _isDefenseOpen = false;
         _isSettingsOpen = false;
     }
 
@@ -551,7 +557,13 @@ else
         _isSurvivalOpen = true;
     }
 
-    // 디펜스는 1단계라 고르는 화면 없이 바로 시작합니다. (타워는 도감에서 무작위)
+    private void OpenDefense()
+    {
+        PlaySound(SoundEffects.Tap);
+        CloseSidePanels();
+        _isDefenseOpen = true;
+    }
+
     private void StartDefense()
     {
         CloseSidePanels();
@@ -652,7 +664,7 @@ else
                 last = now;
                 if (elapsedMs > MAX_CATCH_UP_MS || ShowTitle || CloudSave.IsWaitingForChoice) continue;
 
-                _pet!.IsPanelOpen = _isDexOpen || _isPartyOpen || _isBagOpen || _isGymOpen || _isArenaOpen || _isSurvivalOpen || _isSettingsOpen;
+                _pet!.IsPanelOpen = _isDexOpen || _isPartyOpen || _isBagOpen || _isGymOpen || _isArenaOpen || _isSurvivalOpen || _isDefenseOpen || _isSettingsOpen;
                 _pet.Update(elapsedMs);
                 CloudSave.Tick(elapsedMs);
 

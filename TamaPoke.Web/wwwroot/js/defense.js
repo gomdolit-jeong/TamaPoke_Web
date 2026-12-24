@@ -79,7 +79,11 @@ const WAVE = {
     gap: (n) => Math.max(0.45, 1.1 - n * 0.03),                          // 나오는 간격 (초)
     rosterWindow: (n, size) => Math.min(size, 4 + Math.floor(n / 2)),    // 적 목록(약한 순)에서 앞쪽 몇 종까지 나오는지
 };
-// 메가진화 (5·10·15웨이브 보스를 잡으면 보상에 메가스톤 카드). 메가폼 종족값에 더해 데미지 ×MEGA_POWER, 사거리 +MEGA_RANGE칸
+// 끝없는 웨이브: 마지막 웨이브(setup.waves)를 다 막은 뒤 계속하면, 넘어선 수 k마다 아래처럼 어려워집니다. 보스는 bossEvery웨이브마다, twoBosses웨이브부터는 둘씩
+const ENDLESS = { hp: 1.08, count: 0.5, maxCount: 28, gap: 0.008, minGap: 0.28, speed: 0.012, maxSpeed: 1.55, bossEvery: 5, bossHp: 0.02, twoBosses: 50, last: 100 };
+// 타입 적응(어려움부터, C# DefenseRules.Levels의 Adapt): 이 웨이브부터, 가장 많이 놓은 기술 타입 하나가 적에게 덜 통합니다.
+const ADAPT_FROM = 6;
+// 메가진화 (보스를 잡으면 보상에 메가스톤 카드). 메가폼 종족값에 더해 데미지 ×MEGA_POWER, 사거리 +MEGA_RANGE칸
 const MEGA_POWER = 1.25, MEGA_RANGE = 0.3, MEGA_CARDS = 3, MEGA_SIZE = 1.2;
 const BOSS_SIZE = 3.1;       // 보스 그림 크기 (칸, 일반 적은 1.25)
 const BOSS_HP = 5;           // 보스 체력 배수 (그 웨이브 체력 배수에 더 곱함, 일반 적이 세진 만큼 12 → 6 → 5(25웨이브)로 낮춤)
@@ -139,6 +143,42 @@ const KIND_SYN = {
     slash: { splash: [0, 0.3, 0.6] },   // 베기: 옆 적 맞히는 거리 + (칸)
     nova: { cd: [1, 0.85, 0.7] },       // 충격파: 재사용 시간 ×
 };
+// 지닌 물건: 보스 웨이브를 막으면 셋 중 하나를 골라 그 판 동안 지닙니다. 같은 물건은 한 번만 나오고, 손해 보는 효과는 없습니다.
+// 목록과 그림 순서는 Game/HeldItems.cs, 이름과 설명은 lang의 web.held.*.defense (수치를 바꾸면 설명도 같이 고치기)
+// need: 이런 포켓몬이 있을 때만 나옵니다. (쓸모없는 물건이 나오지 않게)
+const CLOSE_KINDS = new Set(["slash", "nova", "orbit"]); // 가까이서 싸우는 공격 모양 (나머지는 멀리서)
+const HELD = {
+    leftovers: { heal: 1, waves: 2 },                // 이만큼 막을 때마다 회복하는 기지 체력
+    focusSash: { hp: 5 },                            // 기지가 무너질 때 한 번 버티고 남는 기지 체력
+    assaultVest: { base: 5 },                        // 기지 최대 체력
+    rockyHelmet: { bossLeak: 4 },                    // 보스가 기지에 닿았을 때 잃는 기지 체력 (원래 BOSS_LEAK_DAMAGE)
+    muscleBand: { power: 1.2, need: (t) => CLOSE_KINDS.has(t.kind) },
+    wiseGlasses: { power: 1.2, need: (t) => !CLOSE_KINDS.has(t.kind) },
+    expertBelt: { power: 1.4 },                      // 효과가 굉장한 공격
+    scopeLens: { chance: 0.2, power: 1.5 },          // 급소
+    quickClaw: { rate: 1.1 },                        // 공격 속도
+    wideLens: { range: 0.2 },                        // 사거리 (칸)
+    ironBall: { speed: 0.92 },                       // 적 이동 속도
+    luckyEgg: { waves: 3 },                          // 이만큼 막을 때마다 레벨 +1
+    kingsRock: { chance: 0.15, stun: 1 },            // 맞은 적이 풀죽어 멈추는 확률과 시간(초). 보스는 짧게
+    lightClay: { time: 2, chance: 1.5, need: (t) => !!t.ailment }, // 상태이상 시간과 걸리는 확률
+};
+const HELD_CARDS = 3;
+// 위험한 거래: 3·8·13·18·23…웨이브를 막으면 두 장이 나오고, 안 받아도 됩니다. 보상은 바로 받고, 그 대신 waves웨이브 동안 적이 강해집니다. (운에 맡기는 것은 없음)
+// speed·count·hp·boss·leak: 적 속도·적 수·적 체력·보스 체력·기지가 잃는 체력의 배수. 이름과 설명은 lang의 web.defense.deal.* (수치를 바꾸면 설명도 같이 고치기)
+const DEALS = {
+    rush: { waves: 4, speed: 1.4, base: 3 },    // 보상: 기지 최대 체력 +, 그만큼 회복
+    horde: { waves: 4, count: 1.35, cards: 1 }, // 보상: 포켓몬 카드를 한 번 더 고름
+    shell: { waves: 4, hp: 1.3, levels: 2 },    // 보상: 모든 포켓몬 레벨 +
+    giant: { waves: 2, boss: 1.25, more: 1 },   // 보상: 이 판이 끝날 때까지 포켓몬 카드가 한 장 더 나오고, 다시 뽑기도 한 번 더
+    brink: { waves: 3, leak: 1.5, item: 1 },    // 보상: 지닌 물건 고르기
+};
+const DEAL_EVERY = 5, DEAL_AT = 3, DEAL_CARDS = 2;
+const CARDS = 3, MAX_CARDS = 5;      // 포켓몬 카드 수
+// 공격 대상 고르기: 선두(출구에 가장 가까운 적), 강함(지금 체력이 가장 많은 적), 가까움. 주변을 모두 때리는 공격 모양은 고를 필요가 없습니다.
+const AIMS = ["first", "strong", "near"];
+const NO_AIM = new Set(["nova", "orbit"]);
+const HELD_CELL = 12;        // ui/held_items.png 한 칸 (점)
 const REROLLS = 1;           // 보상 화면마다 다시 뽑기 횟수
 // 다음 웨이브 상성 표시: 이 포켓몬 기술의 평균 상성이 이 값 이상이면 ▲, 이하이면 ▼ (보스는 3마리 몫으로 셈)
 const PREVIEW_GOOD = 1.3, PREVIEW_BAD = 0.8, PREVIEW_BOSS_WEIGHT = 3;
@@ -162,6 +202,11 @@ export function stop() {
 export function startWave() { return game?.startWave() ?? false; }
 export function choose(index) { game?.choose(index); }
 export function reroll() { return game?.reroll() ?? false; }
+export function chooseItem(index) { game?.chooseItem(index); } // -1이면 받지 않음
+export function chooseDeal(index) { game?.chooseDeal(index); } // -1이면 거래하지 않음
+export function continueEndless() { game?.continueEndless(); }
+export function endRun() { game?.finish(true); }               // 마지막 웨이브까지 막고 끝내기
+export function getState() { return JSON.stringify(game ? { items: Object.keys(game.held ?? {}), deals: game.deals ?? [] } : {}); } // 일시정지 화면
 export function setSpeed(speed) { if (game) game.speed = speed; }
 export function setPaused(paused) { game?.setPaused(paused, false); }
 export function quit() { game?.finish(false); }
@@ -248,6 +293,7 @@ class Game {
         this.canvas = canvas;
         this.ctx = canvas.getContext("2d");
         this.setup = setup;
+        this.level = setup.level || { hp: 1, count: 1, speed: 1, adapt: 0 }; // 난이도 (C# DefenseRules.Levels)
         this.dotnet = dotnet;
         this.texts = setup.texts || {};
         this.running = false;
@@ -268,6 +314,7 @@ class Game {
         this.megaSprites = await Promise.all(s.lines.map(line => Promise.all((line.megas || []).map(m => sprite(m.idle)))));
         this.enemySprites = await Promise.all(s.enemies.map(e => sprite(e.sprite)));
         this.bossSprites = await Promise.all(s.bosses.map(e => sprite(e.sprite)));
+        this.heldImage = await loadImage("ui/held_items.png");
         await this.loadEffects();
     }
 
@@ -304,12 +351,24 @@ class Game {
         this.fx = [];
         this.numbers = [];
         this.wave = 0;          // 다 막아 낸 웨이브 수
-        this.phase = "build";   // build(배치) → wave(전투) → build … → over
+        this.phase = "build";   // build(배치) → wave(전투) → reward(보상 고르기) → build … → over. 마지막 웨이브를 막으면 clear(계속할지 묻는 중)
+        this.steps = [];        // 남은 보상 화면 (nextStep)
+        this.deals = [];        // 켜져 있는 거래 { id, left(남은 웨이브) }
+        this.dealOptions = null; // 고르는 중인 거래
+        this.cardCount = CARDS;
+        this.cleared = false;   // 마지막 웨이브까지 막았는지 (끝없는 웨이브에서 져도 클리어)
+        this.endless = false;
+        this.adapted = null;    // 적이 적응한 기술 타입
         this.buildLeft = BUILD_TIME.first;
         this.syn = { type: new Map(), kind: new Map() };
         this.rerolls = 0;
         this.nextQueue = this.rollQueue(1);
+        this.baseMax = s.baseHp;
         this.baseHp = s.baseHp;
+        this.held = {};           // 지닌 물건 (이름 → 효과 수치)
+        this.itemOptions = null;  // 고르는 중인 지닌 물건 (이름)
+        this.sashUsed = false;
+        this.bonusLevels = 0;     // 웨이브 말고 다른 것으로 오른 레벨 (새로 오는 포켓몬도 같은 레벨로)
         this.kills = 0;
         this.time = 0;
         this.speed = 1;
@@ -367,7 +426,7 @@ class Game {
     }
 
     setPaused(paused, notify) {
-        if (this.phase === "over" || this.paused === paused) return;
+        if (this.phase === "over" || this.phase === "clear" || this.paused === paused) return;
         this.paused = paused;
         if (notify) this.dotnet.invokeMethodAsync("OnPauseChanged", paused);
     }
@@ -468,7 +527,7 @@ class Game {
 
     // rank: 합쳐서 오른 단계 (0 = 처음 모습). 진화 단계가 모자라면 남는 만큼 ★가 됩니다.
     makeTower(line, rank, level) {
-        const t = { id: this.nextId++, line, rank, level, slot: -1, cd: 0, row: 0, animMs: Math.random() * 1000, spin: 0, dealt: 0, ko: 0 };
+        const t = { id: this.nextId++, line, rank, level, slot: -1, aim: AIMS[0], cd: 0, row: 0, animMs: Math.random() * 1000, spin: 0, dealt: 0, ko: 0 };
         this.applyRank(t);
         return t;
     }
@@ -482,7 +541,7 @@ class Game {
         t.weapon = line.weapon;
         t.owned = line.owned;
         t.kind = KIND[line.weapon.kind] ? line.weapon.kind : "bolt";
-        t.range = line.range > 0 ? line.range : KIND[t.kind].range; // 기술별 사거리 (C# DefenseRules.RangeFor)
+        t.range = (line.range > 0 ? line.range : KIND[t.kind].range) + (this.held?.wideLens?.range ?? 0); // 기술별 사거리 (C# DefenseRules.RangeFor) + 광각렌즈
         t.ailment = AILMENT[line.ailment] ? line.ailment : "";
         t.ailmentChance = (line.ailmentChance || 0) / 100;
         // 메가진화한 포켓몬: 마지막 단계에서만 (합쳐서 ★가 올라도 메가폼 그대로)
@@ -503,7 +562,7 @@ class Game {
 
     // 보스 웨이브 보상의 메가스톤 카드: 배치한 것, ★가 많은 것 먼저 MEGA_CARDS장
     megaOptions() {
-        if (!this.setup.bossWaves.includes(this.wave)) return [];
+        if (!this.isBossWave(this.wave)) return [];
         const towers = this.towers.filter(t => this.canMega(t))
             .sort((a, b) => (b.slot >= 0) - (a.slot >= 0) || b.stars - a.stars || b.level - a.level);
         const options = [];
@@ -529,6 +588,9 @@ class Game {
                 this.towers = this.towers.filter(o => !rest.includes(o));
                 if (rest.includes(this.selected)) this.selected = null;
                 keep.level = Math.max(...same.slice(0, s.mergeCount).map(o => o.level));
+                // 공격 대상은 합친 포켓몬들이 많이 고른 것으로 (같으면 남은 포켓몬의 것)
+                const votes = (aim) => same.slice(0, s.mergeCount).filter(o => o.aim === aim).length;
+                keep.aim = AIMS.reduce((best, aim) => votes(aim) > votes(best) ? aim : best, keep.aim);
                 const before = keep.stage;
                 keep.rank++;
                 this.applyRank(keep);
@@ -545,11 +607,11 @@ class Game {
         }
     }
 
-    // 보상 카드 3장: 서로 다른 포켓몬. 이미 가진 포켓몬은 2배 잘 나와서 3마리를 모을 수 있습니다.
+    // 보상 카드(cardCount장): 서로 다른 포켓몬. 이미 가진 포켓몬은 2배 잘 나와서 3마리를 모을 수 있습니다.
     rollOptions() {
         const lines = this.setup.lines.map((_, i) => i);
         const options = [];
-        while (options.length < 3 && lines.length > 0) {
+        while (options.length < this.cardCount && lines.length > 0) {
             const weight = (i) => this.towers.some(t => t.line === i) ? 2 : 1;
             let roll = Math.random() * lines.reduce((sum, i) => sum + weight(i), 0);
             let k = 0;
@@ -590,12 +652,118 @@ class Game {
             this.megaEvolve(this.towers.find(t => t.id === option.tower), option.mega);
         } else {
             // 처음부터 있던 포켓몬과 같은 레벨로 들어옵니다. (Lv.1에서 시작해 웨이브마다 1씩 오름)
-            this.towers.push(this.makeTower(option.line, 0, this.wave + 1));
+            this.towers.push(this.makeTower(option.line, 0, this.wave + 1 + this.bonusLevels));
             this.merge();
         }
-        this.phase = "build";
-        this.buildLeft = BUILD_TIME.next;
-        this.notifyPhase();
+        this.nextStep();
+    }
+
+    // 보상 화면을 차례대로 띄웁니다. (지닌 물건 → 포켓몬 카드 → 위험한 거래) 다 고르면 배치 시간입니다.
+    nextStep() {
+        const step = this.steps.shift();
+        if (step === "item") this.offerItems();
+        else if (step === "cards") this.offerCards();
+        else if (step === "deal") this.offerDeals();
+        else {
+            this.phase = "build";
+            this.buildLeft = BUILD_TIME.next;
+            this.notifyPhase();
+        }
+    }
+
+    // --- 지닌 물건 (보스 웨이브 보상) ---
+
+    // 아직 없는 물건 가운데 지금 가진 포켓몬에게 쓸모 있는 것
+    itemPool() {
+        return (this.setup.items || []).filter(id => HELD[id] && !this.held[id] && (!HELD[id].need || this.towers.some(HELD[id].need)));
+    }
+
+    // 셋 중 하나를 고르게 합니다. 남은 물건이 없으면 모두 레벨을 올리고 다음으로 넘어갑니다.
+    offerItems() {
+        const pool = this.itemPool();
+        if (pool.length === 0) {
+            this.levelUpAll(1);
+            this.nextStep();
+            return;
+        }
+        this.itemOptions = pool.map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, HELD_CARDS).map(p => p[1]);
+        this.dotnet.invokeMethodAsync("OnItems", JSON.stringify(this.itemOptions));
+    }
+
+    // index가 -1이면 받지 않고, 대신 모든 포켓몬의 레벨이 1 오릅니다.
+    chooseItem(index) {
+        if (this.phase !== "reward" || !this.itemOptions) return;
+        const id = this.itemOptions[index];
+        this.itemOptions = null;
+        if (id) this.takeItem(id);
+        else this.levelUpAll(1);
+        this.nextStep();
+    }
+
+    takeItem(id) {
+        this.held[id] = HELD[id];
+        if (id === "wideLens") for (const t of this.towers) this.applyRank(t); // 사거리를 다시 계산
+        if (id === "assaultVest") this.raiseBase(HELD[id].base);
+        this.sound([[659, 70], [784, 70], [1047, 70], [1319, 180]]);
+    }
+
+    levelUpAll(n) {
+        this.bonusLevels += n;
+        for (const t of this.towers) t.level += n;
+    }
+
+    healBase(hp) { this.baseHp = Math.min(this.baseMax, this.baseHp + hp); }
+
+    raiseBase(hp) {
+        this.baseMax += hp;
+        this.healBase(hp);
+    }
+
+    // --- 위험한 거래 ---
+
+    // 지금 할 수 있는 거래 두 장을 보여 줍니다. (지닌 물건을 다 모았거나 카드가 이미 많으면 그 거래는 빠짐)
+    offerDeals() {
+        const can = (id) => !this.deals.some(d => d.id === id) && (id !== "brink" || this.itemPool().length > 0) && (id !== "giant" || this.cardCount < MAX_CARDS);
+        this.dealOptions = Object.keys(DEALS).filter(can).map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, DEAL_CARDS).map(p => p[1]);
+        if (this.dealOptions.length === 0) {
+            this.dealOptions = null;
+            this.nextStep();
+            return;
+        }
+        this.dotnet.invokeMethodAsync("OnDeals", JSON.stringify(this.dealOptions));
+    }
+
+    // index가 -1이면 거래하지 않습니다.
+    chooseDeal(index) {
+        if (this.phase !== "reward" || !this.dealOptions) return;
+        const id = this.dealOptions[index];
+        this.dealOptions = null;
+        if (id) this.takeDeal(id);
+        this.nextStep();
+    }
+
+    takeDeal(id) {
+        const d = DEALS[id];
+        this.deals.push({ id, left: d.waves });
+        if (d.count) this.nextQueue = this.rollQueue(this.wave + 1); // 늘어난 수로 다시 뽑음
+        if (d.base) this.raiseBase(d.base);
+        if (d.levels) this.levelUpAll(d.levels);
+        if (d.more) this.cardCount += d.more;
+        if (d.cards) this.steps.unshift("cards");
+        if (d.item) this.steps.unshift("item");
+        this.sound([[330, 90], [392, 90], [494, 90], [330, 200]]);
+    }
+
+    // 켜져 있는 거래의 배수 (key: speed·count·hp·boss·leak)
+    dealMul(key) { return this.deals.reduce((mul, d) => mul * (DEALS[d.id][key] ?? 1), 1); }
+
+    // --- 공격 대상 ---
+
+    canAim(t) { return !NO_AIM.has(t.kind); }
+
+    cycleAim(t) {
+        t.aim = AIMS[(AIMS.indexOf(t.aim) + 1) % AIMS.length];
+        this.sound([[587, 40], [784, 60]]);
     }
 
     megaEvolve(t, mega) {
@@ -654,6 +822,11 @@ class Game {
     onPointerDown(e) {
         if (this.paused || this.phase === "over") return;
         const [px, py] = this.pointerXY(e);
+        const aim = this.aimButton; // 설명 상자의 공격 대상 단추
+        if (aim && px >= aim.x && px <= aim.x + aim.w && py >= aim.y && py <= aim.y + aim.h) {
+            this.cycleAim(aim.tower);
+            return;
+        }
         const tower = this.phase === "build" ? this.towerUnder(px, py) : null;
         if (tower) {
             this.drag = { tower, x0: px, y0: py, moved: false };
@@ -759,14 +932,34 @@ class Game {
         return true;
     }
 
+    // --- 웨이브마다의 세기: 표(WAVE) × 난이도 × 거래, 마지막 웨이브를 넘으면 ENDLESS ---
+
+    over(n) { return Math.max(0, n - this.setup.waves); } // 마지막 웨이브를 넘어선 수
+    isBossWave(n) { return this.setup.bossWaves.includes(n) || (this.over(n) > 0 && n % ENDLESS.bossEvery === 0); }
+    waveHp(n, boss) {
+        const k = this.over(n);
+        return WAVE.hp(n - k) * Math.pow(ENDLESS.hp, k) * this.level.hp * this.dealMul("hp") * (boss ? BOSS_HP * (1 + ENDLESS.bossHp * k) * this.dealMul("boss") : 1);
+    }
+    waveCount(n) {
+        const k = this.over(n), count = Math.min(Math.max(ENDLESS.maxCount, WAVE.count(n - k)), WAVE.count(n - k) + k * ENDLESS.count);
+        return Math.round(count * this.level.count * this.dealMul("count"));
+    }
+    waveGap(n) {
+        const k = this.over(n), gap = WAVE.gap(n - k);
+        return Math.max(Math.min(gap, ENDLESS.minGap), gap - k * ENDLESS.gap) / this.level.count / this.dealMul("count");
+    }
+    waveSpeed(n) { return Math.min(ENDLESS.maxSpeed, 1 + this.over(n) * ENDLESS.speed) * this.level.speed * this.dealMul("speed"); }
+
     // n번째 웨이브에 나올 적 목록을 뽑습니다. (약한 적부터 조금씩 강한 적이 섞이고, 보스 웨이브면 끝에 보스)
     rollQueue(n) {
         const s = this.setup;
         const kinds = WAVE.rosterWindow(n, s.enemies.length);
         const queue = [];
-        for (let i = 0; i < WAVE.count(n); i++) queue.push({ index: Math.floor(Math.random() * kinds), boss: false });
-        const bossAt = s.bossWaves.indexOf(n);
-        if (bossAt >= 0) queue.push({ index: Math.min(bossAt, s.bosses.length - 1), boss: true });
+        for (let i = 0; i < this.waveCount(n); i++) queue.push({ index: Math.floor(Math.random() * kinds), boss: false });
+        if (!this.isBossWave(n)) return queue;
+        const bossAt = s.bossWaves.indexOf(n), first = bossAt >= 0 ? Math.min(bossAt, s.bosses.length - 1) : Math.floor(Math.random() * s.bosses.length);
+        queue.push({ index: first, boss: true });
+        if (n >= ENDLESS.twoBosses) queue.push({ index: (first + 1) % s.bosses.length, boss: true });
         return queue;
     }
 
@@ -786,14 +979,19 @@ class Game {
 
     // 시너지: 맵에 놓은 서로 다른 포켓몬(계열)을 기술 타입·공격 모양별로 셉니다.
     updateSynergy() {
-        const type = new Map(), kind = new Map(), seen = new Set();
+        const type = new Map(), kind = new Map(), seen = new Set(), placed = new Map();
         for (const t of this.towers) {
-            if (t.slot < 0 || seen.has(t.line)) continue;
+            if (t.slot < 0) continue;
+            placed.set(t.weapon.type, (placed.get(t.weapon.type) ?? 0) + 1);
+            if (seen.has(t.line)) continue;
             seen.add(t.line);
             type.set(t.weapon.type, (type.get(t.weapon.type) ?? 0) + 1);
             kind.set(t.kind, (kind.get(t.kind) ?? 0) + 1);
         }
         this.syn = { type, kind };
+        // 타입 적응: 가장 많이 놓은 기술 타입 하나 (2마리 이상, 수가 같은 타입이 있으면 적응하지 않음)
+        const [most, next] = [...placed.entries()].sort((a, b) => b[1] - a[1]);
+        this.adapted = this.level.adapt > 0 && this.wave + 1 >= ADAPT_FROM && most?.[1] >= 2 && most[1] > (next?.[1] ?? 0) ? most[0] : null;
     }
 
     typeTier(t) { return SYN_TIER(this.syn.type.get(t.weapon.type) ?? 0); }
@@ -804,13 +1002,13 @@ class Game {
         const n = this.wave + 1;
         const def = entry.boss ? this.setup.bosses[entry.index] : this.setup.enemies[entry.index];
         const sprite = entry.boss ? this.bossSprites[entry.index] : this.enemySprites[entry.index];
-        const hp = def.hp * WAVE.hp(n) * (entry.boss ? BOSS_HP : 1);
+        const hp = def.hp * this.waveHp(n, entry.boss);
         // 갈래가 여럿이면 번갈아 나옵니다. (보스도 차례대로)
         this.spawnCount = (this.spawnCount ?? -1) + 1;
         const lane = this.laneOrder[this.spawnCount % this.laneOrder.length];
         const p = this.pointAt(START_D, lane);
         this.enemies.push({
-            def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed, d: START_D, lane, x: p.x, y: p.y,
+            def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed * this.waveSpeed(n), d: START_D, lane, x: p.x, y: p.y,
             row: rowFor(p.dx, p.dy), animMs: Math.random() * 1000, slowUntil: 0, hitFlash: 0,
         });
     }
@@ -819,18 +1017,49 @@ class Game {
         this.wave++;
         // 웨이브를 넘길 때마다 모든 포켓몬(대기석 포함)이 1레벨 오릅니다.
         for (const t of this.towers) t.level++;
-        if (this.wave >= this.setup.waves) {
+        for (const d of this.deals) d.left--;
+        this.deals = this.deals.filter(d => d.left > 0);
+        if (this.wave >= ENDLESS.last) {
             this.finish(true);
             return;
         }
-        // 보상 고르기: 카드는 C#(DefenseLayer)이 보여 주고, 고르면 choose()가 불립니다.
+        // 마지막 웨이브를 막으면 클리어: 끝낼지 끝없는 웨이브로 계속할지 C#(DefenseLayer)이 묻습니다.
+        if (this.wave === this.setup.waves) {
+            this.cleared = true;
+            this.phase = "clear";
+            this.sound([[523, 90], [659, 90], [784, 90], [1047, 260]]);
+            this.notifyPhase();
+            this.dotnet.invokeMethodAsync("OnCleared");
+            return;
+        }
+        this.startRewards();
+    }
+
+    continueEndless() {
+        if (this.phase !== "clear") return;
+        this.endless = true;
+        this.startRewards();
+    }
+
+    startRewards() {
+        const { leftovers, luckyEgg } = this.held;
+        if (leftovers && this.wave % leftovers.waves === 0) this.healBase(leftovers.heal);
+        if (luckyEgg && this.wave % luckyEgg.waves === 0) this.levelUpAll(1);
         this.phase = "reward";
-        this.options = [...this.rollOptions(), ...this.megaOptions()];
-        this.rerolls = REROLLS;
         this.nextQueue = this.rollQueue(this.wave + 1);
         this.showBanner(this.texts.clear || "", 1.2);
         this.sound([[523, 90], [659, 90], [784, 180]]);
         this.notifyPhase();
+        this.steps = ["cards"];
+        if (this.isBossWave(this.wave)) this.steps.unshift("item"); // 보스를 막으면 지닌 물건부터
+        if (this.wave % DEAL_EVERY === DEAL_AT) this.steps.push("deal");
+        this.nextStep();
+    }
+
+    // 보상 고르기: 카드는 C#(DefenseLayer)이 보여 주고, 고르면 choose()가 불립니다.
+    offerCards() {
+        this.options = [...this.rollOptions(), ...this.megaOptions()];
+        this.rerolls = REROLLS + this.cardCount - CARDS; // 거래(giant)를 받으면 카드와 함께 늘어남
         this.dotnet.invokeMethodAsync("OnReward", JSON.stringify(this.options), this.rerolls);
     }
 
@@ -840,7 +1069,7 @@ class Game {
         this.phase = "over";
         this.sound(cleared ? [[523, 90], [659, 90], [784, 90], [1047, 260]] : [[330, 140], [262, 140], [196, 300]]);
         this.dotnet.invokeMethodAsync("OnGameOver", JSON.stringify({
-            wave: this.wave, kills: this.kills, cleared, baseHp: Math.max(0, this.baseHp),
+            wave: this.wave, kills: this.kills, cleared: cleared || this.cleared, baseHp: Math.max(0, this.baseHp), baseMax: this.baseMax, items: Object.keys(this.held),
         }));
     }
 
@@ -866,14 +1095,14 @@ class Game {
             this.spawnTimer -= dt;
             if (this.spawnQueue.length > 0 && this.spawnTimer <= 0) {
                 this.spawn(this.spawnQueue.shift());
-                this.spawnTimer = WAVE.gap(this.wave + 1);
+                this.spawnTimer = this.waveGap(this.wave + 1);
             }
             this.moveEnemies(dt);
             this.updateAilments(dt);
             this.updateTowers(dt);
             this.updateProjectiles(dt);
             this.updateZones(dt);
-            if (this.baseHp <= 0) {
+            if (this.baseHp <= 0 && !this.holdOn()) {
                 this.finish(false);
                 return;
             }
@@ -886,20 +1115,38 @@ class Game {
         this.numbers = this.numbers.filter(n => n.life > 0);
     }
 
+    // 지닌 물건 기합의띠: 기지가 무너질 때 한 번 버팁니다.
+    holdOn() {
+        if (!this.held.focusSash || this.sashUsed) return false;
+        this.sashUsed = true;
+        this.baseHp = this.held.focusSash.hp;
+        this.showBanner(this.texts.sash || "", 2);
+        this.sound([[330, 80], [494, 80], [659, 80], [988, 220]]);
+        return true;
+    }
+
+    // 적을 쓰러뜨렸을 때 (t: 쓰러뜨린 포켓몬, 없을 수도 있음)
+    knockOut(e, t) {
+        this.kills++;
+        if (t) t.ko++;
+        this.addFx("poof", "poof", e.x, e.y + ROAD_DEPTH, { r: e.boss ? 22 : 10 });
+    }
+
     moveEnemies(dt) {
+        const pace = this.held.ironBall?.speed ?? 1; // 지닌 물건 검은철구
         for (const e of this.enemies) {
             // 얼음·잠듦·마비 멈칫이면 서고, 마비는 절반, 얼음 기술은 느려짐
             const now = this.time;
             const stopped = e.freezeUntil > now || e.sleepUntil > now || e.stopUntil > now;
             const slow = stopped ? 0 : Math.min(e.slowUntil > now ? SLOW_FACTOR : 1, e.paraUntil > now ? AILMENT.paralysis.speed : 1);
-            e.d += e.speed * slow * dt;
-            e.animMs += dt * 1000 * slow;
+            e.d += e.speed * pace * slow * dt;
+            e.animMs += dt * 1000 * pace * slow;
             e.hitFlash = Math.max(0, e.hitFlash - dt);
             const p = this.pointAt(e.d, e.lane);
             e.x = p.x; e.y = p.y; e.row = rowFor(p.dx, p.dy);
             if (e.d >= this.lanes[e.lane].length) {
                 e.leaked = true;
-                this.baseHp -= e.boss ? BOSS_LEAK_DAMAGE : LEAK_DAMAGE;
+                this.baseHp -= Math.round((e.boss ? this.held.rockyHelmet?.bossLeak ?? BOSS_LEAK_DAMAGE : LEAK_DAMAGE) * this.dealMul("leak"));
                 this.addFx("pulse", "leak", e.x, e.y, { type: "fire", range: 0.9 });
                 this.sound([[196, 120]]);
             }
@@ -907,14 +1154,15 @@ class Game {
         this.enemies = this.enemies.filter(e => !e.leaked && e.hp > 0);
     }
 
-    // 사거리 안에서 기지에 가장 가까운(가장 멀리 온) 적
+    // 사거리 안에서 때릴 적: 선두(갈래마다 길이가 달라서, 출구까지 남은 거리가 가장 짧은 적)·강함·가까움 (AIMS)
     targetFor(t, range) {
         const s = this.slots[t.slot];
-        let best = null;
+        let best = null, least = Infinity;
         for (const e of this.enemies) {
-            if (e.hp <= 0 || dist2(s.x, s.y, e.x, e.y) > range * range) continue;
-            // 갈래마다 길이가 달라서, 출구까지 남은 거리가 가장 짧은 적
-            if (!best || this.lanes[e.lane].length - e.d < this.lanes[best.lane].length - best.d) best = e;
+            const d = dist2(s.x, s.y, e.x, e.y);
+            if (e.hp <= 0 || d > range * range) continue;
+            const value = t.aim === "strong" ? -e.hp : t.aim === "near" ? d : this.lanes[e.lane].length - e.d; // 작을수록 먼저
+            if (value < least) { least = value; best = e; }
         }
         return best;
     }
@@ -924,58 +1172,66 @@ class Game {
         const eff = e.def.eff?.[t.line] ?? 1;
         const hits = 1 + (w.extra || 0) * 0.6;
         const stars = Math.pow(this.setup.starPower || 1, t.stars);
-        const syn = (1 + TYPE_SYN[this.typeTier(t)]) * (1 + this.kindSyn(t, "dmg", 0));
-        return w.power / 4 * t.def.power * stars * (1 + LEVEL_POWER * (t.level - 1)) * KIND[t.kind].power * syn * mul * hits * eff * (0.9 + Math.random() * 0.2);
+        const syn = (1 + TYPE_SYN[this.typeTier(t)]) * (1 + this.kindSyn(t, "dmg", 0)) * (w.type === this.adapted ? 1 - this.level.adapt : 1);
+        return w.power / 4 * t.def.power * stars * (1 + LEVEL_POWER * (t.level - 1)) * KIND[t.kind].power * syn * this.heldPower(t, eff) * mul * hits * eff * (0.9 + Math.random() * 0.2);
+    }
+
+    // 지닌 물건의 데미지 배수 (힘의머리띠·박식안경·달인의띠)
+    heldPower(t, eff) {
+        const h = this.held;
+        return ((CLOSE_KINDS.has(t.kind) ? h.muscleBand : h.wiseGlasses)?.power ?? 1) * (eff > 1 ? h.expertBelt?.power ?? 1 : 1);
     }
 
     hit(t, e, mul) {
         if (e.hp <= 0) return;
-        const amount = this.damageOf(t, e, mul);
+        const lens = this.held.scopeLens, crit = !!lens && Math.random() < lens.chance; // 초점렌즈: 급소
+        const amount = this.damageOf(t, e, mul) * (crit ? lens.power : 1);
         e.hp -= amount;
         e.hitFlash = 0.12;
         t.dealt += amount;
         this.hitFx(t, e);
         if (t.weapon.slow) e.slowUntil = this.time + SLOW_SECONDS;
         if (e.sleepUntil > this.time) e.sleepUntil = 0; // 맞으면 깸
-        if (t.ailment && e.hp > 0 && Math.random() < t.ailmentChance) this.inflict(t, e, amount);
+        if (t.ailment && e.hp > 0 && Math.random() < t.ailmentChance * (this.held.lightClay?.chance ?? 1)) this.inflict(t, e, amount);
+        const rock = this.held.kingsRock;
+        if (rock && e.hp > 0 && Math.random() < rock.chance) e.stopUntil = Math.max(e.stopUntil ?? 0, this.stopFor(e, rock.stun)); // 풀죽음
         const eff = e.def.eff?.[t.line] ?? 1;
         if (this.numbers.length < MAX_NUMBERS) {
-            this.numbers.push({ x: e.x + (Math.random() - 0.5) * 0.3, y: e.y - 0.4, text: Math.round(amount).toString(), eff, life: 0.6, max: 0.6 });
+            this.numbers.push({ x: e.x + (Math.random() - 0.5) * 0.3, y: e.y - 0.4, text: Math.round(amount).toString() + (crit ? "!" : ""), eff, color: crit ? "#ffd84a" : undefined, life: 0.6, max: 0.6 });
         }
-        if (e.hp <= 0) {
-            this.kills++;
-            t.ko++;
-            this.addFx("poof", "poof", e.x, e.y + ROAD_DEPTH, { r: e.boss ? 22 : 10 });
-        }
+        if (e.hp <= 0) this.knockOut(e, t);
+    }
+
+    // 적을 seconds초 멈출 때 끝나는 시각. 보스는 BOSS_STOP배로 짧고, 멈춰 있거나 막 풀린 적에게는 다시 걸지 않습니다. (0)
+    stopFor(e, seconds) {
+        const now = this.time;
+        if (now < (e.stopImmune ?? 0)) return 0;
+        const until = now + seconds * (e.boss ? BOSS_STOP : 1);
+        e.stopImmune = until + STOP_IMMUNE;
+        return until;
     }
 
     // 상태이상 걸기. amount: 이번에 준 데미지 (계속 데미지의 기준)
     inflict(t, e, amount) {
-        const a = AILMENT[t.ailment], now = this.time, stop = e.boss ? BOSS_STOP : 1;
-        // 멈춤: 멈춰 있거나 막 풀린 적에게는 다시 걸지 않습니다.
-        const stopFor = (seconds) => {
-            if (now < (e.stopImmune ?? 0)) return 0;
-            e.stopImmune = now + seconds + STOP_IMMUNE;
-            return now + seconds;
-        };
+        const a = AILMENT[t.ailment], now = this.time, long = this.held.lightClay?.time ?? 1; // 지닌 물건 빛의점토
         switch (t.ailment) {
             case "burn":
-                e.burn = { t, until: now + a.seconds, dps: Math.max(e.burn?.until > now ? e.burn.dps : 0, amount * a.dps), tick: e.burn?.tick ?? AILMENT_TICK };
+                e.burn = { t, until: now + a.seconds * long, dps: Math.max(e.burn?.until > now ? e.burn.dps : 0, amount * a.dps), tick: e.burn?.tick ?? AILMENT_TICK };
                 break;
             case "poison": {
                 const stacks = Math.min(a.stacks, (e.poison?.until > now ? e.poison.stacks : 0) + 1);
-                e.poison = { t, until: now + a.seconds, stacks, dps: amount * a.dps, tick: e.poison?.tick ?? AILMENT_TICK };
+                e.poison = { t, until: now + a.seconds * long, stacks, dps: amount * a.dps, tick: e.poison?.tick ?? AILMENT_TICK };
                 break;
             }
             case "paralysis":
-                e.paraUntil = now + a.seconds;
-                e.stopUntil = Math.max(e.stopUntil ?? 0, stopFor(a.stun * stop));
+                e.paraUntil = now + a.seconds * long;
+                e.stopUntil = Math.max(e.stopUntil ?? 0, this.stopFor(e, a.stun * long));
                 break;
             case "freeze":
-                e.freezeUntil = Math.max(e.freezeUntil ?? 0, stopFor(a.seconds * stop));
+                e.freezeUntil = Math.max(e.freezeUntil ?? 0, this.stopFor(e, a.seconds * long));
                 break;
             case "sleep":
-                e.sleepUntil = Math.max(e.sleepUntil ?? 0, stopFor(a.seconds * stop));
+                e.sleepUntil = Math.max(e.sleepUntil ?? 0, this.stopFor(e, a.seconds * long));
                 break;
         }
     }
@@ -996,11 +1252,7 @@ class Game {
                 if (this.numbers.length < MAX_NUMBERS) {
                     this.numbers.push({ x: e.x + (Math.random() - 0.5) * 0.3, y: e.y - 0.3, text: Math.max(1, Math.round(amount)).toString(), color: key === "burn" ? "#ff9a3c" : "#c77dff", life: 0.5, max: 0.5 });
                 }
-                if (e.hp <= 0) {
-                    this.kills++;
-                    d.t.ko++;
-                    this.addFx("poof", "poof", e.x, e.y + ROAD_DEPTH, { r: e.boss ? 22 : 10 });
-                }
+                if (e.hp <= 0) this.knockOut(e, d.t);
             }
         }
     }
@@ -1052,7 +1304,7 @@ class Game {
             if (t.cd > 0) continue;
             const target = this.targetFor(t, t.range);
             if (!target) continue;
-            t.cd = k.cd * (t.weapon.cooldown || 1) / (t.def.rate || 1) * this.kindSyn(t, "cd", 1);
+            t.cd = k.cd * (t.weapon.cooldown || 1) / (t.def.rate || 1) / (this.held.quickClaw?.rate ?? 1) * this.kindSyn(t, "cd", 1);
             t.row = rowFor(target.x - s.x, target.y - s.y);
             const inRange = (r) => this.enemies.filter(e => e.hp > 0 && dist2(s.x, s.y, e.x, e.y) <= r * r);
 
@@ -1627,14 +1879,21 @@ class Game {
     }
 
     drawHud() {
-        const ctx = this.ctx;
-        const waveNow = Math.min(this.setup.waves, this.wave + (this.phase === "wave" ? 1 : 0));
-        const text = `${this.texts.wave || "Wave"} ${waveNow}/${this.setup.waves}   ❤ ${Math.max(0, this.baseHp)}/${this.setup.baseHp}   KO ${this.kills}`;
+        const ctx = this.ctx, building = this.phase === "build";
+        const waveNow = this.wave + (this.phase === "wave" ? 1 : 0);
+        const base = `❤ ${Math.max(0, this.baseHp)}/${this.baseMax}`;
+        // 다음 웨이브까지 남은 준비 시간 (포켓몬을 놓아야 줄어듦)
+        const left = Math.max(0, Math.ceil(this.buildLeft)), timer = `⏱ ${left}`;
+        const ticking = this.towers.some(t => t.slot >= 0), late = building && ticking && left <= 3;
+        const dark = "rgb(20 24 40 / 72%)", red = "rgb(200 40 40 / 85%)";
+        // 휴대폰의 준비 시간에는 오른쪽 시작 단추에 가리지 않게 한 칸에 짧게 보여 줍니다. (웨이브 번호는 단추에 있음)
+        const narrow = building && this.viewW < 480;
+        const text = narrow ? `${base}  ${timer}` : `${this.texts.wave || "Wave"} ${this.endless ? `${waveNow} ♾️` : `${waveNow}/${this.setup.waves}`}   ${base}   KO ${this.kills}`;
         ctx.font = "bold 14px system-ui, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const w = ctx.measureText(text).width + 20;
-        ctx.fillStyle = "rgb(20 24 40 / 72%)";
+        ctx.fillStyle = narrow && late ? red : dark;
         ctx.beginPath();
         ctx.roundRect(10, 16, w, 30, 8);
         ctx.fill();
@@ -1643,13 +1902,9 @@ class Game {
 
         this.drawHudRow2();
 
-        // 다음 웨이브까지 남은 준비 시간 (포켓몬을 놓아야 줄어듦)
-        if (this.phase === "build") {
-            const left = Math.max(0, Math.ceil(this.buildLeft));
-            const ticking = this.towers.some(t => t.slot >= 0);
-            const timer = `⏱ ${left}`;
+        if (building && !narrow) {
             const tw = ctx.measureText(timer).width + 20;
-            ctx.fillStyle = ticking && left <= 3 ? "rgb(200 40 40 / 85%)" : "rgb(20 24 40 / 72%)";
+            ctx.fillStyle = late ? red : dark;
             ctx.beginPath();
             ctx.roundRect(10 + w + 8, 16, tw, 30, 8);
             ctx.fill();
@@ -1660,8 +1915,8 @@ class Game {
 
     // 상태 줄 둘째 줄: 다음 웨이브 예고(준비 시간에만)와 켜진 시너지
     drawHudRow2() {
-        const ctx = this.ctx, top = 52, h = 28;
-        let x = 10;
+        const ctx = this.ctx, h = 28;
+        let x = 10, top = 52;
         const chip = (width, fill) => {
             ctx.fillStyle = fill;
             ctx.beginPath();
@@ -1695,8 +1950,10 @@ class Game {
             x += width + 6;
         }
 
-        // 켜진 시너지: 타입(타입 색)과 공격 모양(회색)
+        // 조심할 것(적의 타입 적응, 켜져 있는 거래와 남은 웨이브) → 켜진 시너지: 타입(타입 색)과 공격 모양(회색)
         const chips = [];
+        if (this.adapted) chips.push({ must: true, text: `⚠️ ${this.texts.adapt || ""} ${this.texts[`type.${this.adapted}`] || this.adapted} -${Math.round(this.level.adapt * 100)}%`, fill: "rgb(170 50 40 / 90%)" });
+        for (const d of this.deals) chips.push({ must: true, text: `🔥 ${this.texts[`deal.${d.id}`] || d.id} ${d.left}`, fill: "rgb(140 60 20 / 90%)" });
         for (const [type, count] of this.syn.type) {
             const tier = SYN_TIER(count);
             if (!tier) continue;
@@ -1714,7 +1971,11 @@ class Game {
         }
         for (const c of chips) {
             const width = ctx.measureText(c.text).width + 16;
-            if (x + width > this.viewW - 8) break;
+            if (x + width > this.viewW - 8) {
+                if (!c.must || top > 52) break;
+                x = 10; // 자리가 모자라면 조심할 것만 한 줄 아래로
+                top += h + 4;
+            }
             chip(width, c.fill);
             ctx.fillStyle = "#fff";
             ctx.lineWidth = 3;
@@ -1815,6 +2076,7 @@ class Game {
 
     // 포켓몬 설명 상자 (대기석 바로 위): 이름·★ / 타입·기술·공격 모양·사거리·상태이상 / 공격 모양 설명
     drawInfo() {
+        this.aimButton = null;
         const t = this.infoTower();
         if (!t) return;
         const ctx = this.ctx, tx = this.texts;
@@ -1848,9 +2110,13 @@ class Game {
         const wTitle = ctx.measureText(title).width;
         ctx.font = `${fs}px system-ui, sans-serif`;
         const wDesc = Math.min(ctx.measureText(desc).width, maxW - pad * 2);
-        const w = Math.min(maxW, Math.max(wTitle, wDetail, wDesc) + pad * 2);
+        let w = Math.min(maxW, Math.max(wTitle, wDetail, wDesc) + pad * 2);
         const rowH = Math.round(fs * 1.6);
-        const h = rowH * (desc ? 3 : 2) + pad;
+        // 놓은 포켓몬을 골랐으면 이름 줄 오른쪽에 공격 대상 단추 (누를 때마다 선두 → 강함 → 가까움)
+        const aimText = t === this.selected && t.slot >= 0 && this.canAim(t) ? `🎯 ${tx[`aim.${t.aim}`] || t.aim} ↻` : "";
+        const aimH = aimText ? Math.max(32, rowH) : rowH, aimW = aimText ? ctx.measureText(aimText).width + fs * 1.6 : 0;
+        w = Math.min(maxW, Math.max(w, aimText ? wTitle + aimW + pad * 3 : 0));
+        const h = aimH + rowH * (desc ? 2 : 1) + pad;
         const x = Math.round((this.viewW - w) / 2), y = Math.round(this.viewH - this.benchH - h - 6);
 
         ctx.fillStyle = "rgb(20 24 40 / 90%)";
@@ -1865,12 +2131,23 @@ class Game {
         ctx.beginPath();
         ctx.rect(x + pad / 2, y, w - pad, h);
         ctx.clip();
-        let cy = y + pad / 2 + rowH / 2;
+        let cy = y + pad / 2 + aimH / 2;
         ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
         ctx.fillStyle = t.isMega ? "#ffe082" : "#fff";
-        ctx.fillText(title, x + pad, cy);
+        ctx.fillText(title, x + pad, cy, aimText ? w - aimW - pad * 3 : undefined);
+        if (aimText) {
+            const bx = x + w - pad - aimW, by = y + pad / 2 + 2, bh = aimH - 4;
+            this.aimButton = { x: bx - 4, y: y, w: aimW + 8, h: aimH + pad / 2 + 4, tower: t }; // 손가락으로 누르기 쉽게 그림보다 조금 넓게
+            ctx.fillStyle = "#ffd84a";
+            ctx.beginPath();
+            ctx.roundRect(bx, by, aimW, bh, 8);
+            ctx.fill();
+            ctx.font = `bold ${fs}px system-ui, sans-serif`;
+            ctx.fillStyle = "#2b2b38";
+            ctx.fillText(aimText, bx + fs * 0.8, by + bh / 2 + 1);
+        }
 
-        cy += rowH;
+        cy += aimH / 2 + rowH / 2;
         ctx.font = `bold ${fs - 1}px system-ui, sans-serif`;
         ctx.fillStyle = t.weapon.color || "#888";
         ctx.beginPath();

@@ -5,7 +5,8 @@
 const RUN_SECONDS = 600;       // 이만큼 버티면 클리어 (SurvivalRules.RUN_SECONDS)
 const MAX_RUN_SECONDS = 3600;  // 무한 모드는 여기서 끝 (SurvivalRules.MAX_RUN_SECONDS)
 // 무한 모드: 10분 뒤로는 시간 난이도를 10분 값에서 멈추고, 10분마다(1바퀴) 아래만큼 늘립니다. (뱀서 무한 모드: 체력 +100%, 수 +50%, 공격 +25%)
-const ENDLESS = { hp: 1.0, spawn: 0.5, damage: 0.25 };
+// 지닌 물건과 다 올린 뒤의 성장을 넣은 뒤로는 그 값이면 저주 0에서 절반이 25분을 넘겨서(예전 평균 18분), 체력과 공격을 더 빨리 올립니다. (2026-12-24, 봇)
+const ENDLESS = { hp: 3.0, spawn: 0.5, damage: 1.0 };
 
 // 난이도 (m = 지난 시간(분), t = 지난 시간(초))
 const TUNE = {
@@ -13,6 +14,7 @@ const TUNE = {
     // 봇 기준 10분 클리어: 저주 0단계 87%, 3단계 60%, 5단계 37%. 무한 모드는 보통 16분쯤(12~21분)까지 버팀.
     // 2026-12-02 다시 맞춤 (탄·연쇄 번개 강화 뒤, 포켓몬 25마리, docs/research.md): 저주 0단계 85%, 3단계 47%, 5단계 17%.
     // 같은 날 저주 체력·수를 낮춤 (SurvivalRules.CURSE_HP 0.12, CURSE_SPAWN 0.08): 3단계 62%, 5단계 30%.
+    // 2026-12-24 지닌 물건·다 올린 뒤의 성장·저주 규칙·변화 기술을 넣고 저주 숫자(SurvivalRules.CURSE_*)를 다시 맞춤: 저주 0단계 88%, 1단계 80%, 3단계 54%, 5단계 33%. 무한 모드는 저주 0에서 평균 15~19분까지.
     spawnBase: 1.8, spawnPerSec: 1 / 40, spawnPerMin2: 0.18, spawnMax: 34, // 초당 나오는 적: min(spawnMax, spawnBase + t × spawnPerSec + m² × spawnPerMin2)
     hpBase: 1.04, hpLinear: 0.45, hpSquare: 0.33,        // 적 체력 배수: hpBase × (1 + m × hpLinear + m² × hpSquare). hpBase는 탄·연쇄 번개 강화 뒤 저주 0 클리어 89% → 85%로 맞춘 값
     damageBase: 1.5, damagePerMin: 0.5,                  // 적 공격 배수: damageBase + m × damagePerMin
@@ -20,7 +22,8 @@ const TUNE = {
     expBase: 4, expLinear: 2.5, expPow: 1.4,             // 레벨업에 필요한 사탕: expBase + Lv × expLinear + Lv^expPow
     expLateFrom: 15, expLate: 0.25,                      //   + (Lv - expLateFrom)² × expLate (후반 레벨업만 느리게)
     startLevel: 2,                                       // 처음부터 쓰는 기술의 레벨
-    rushFrom: 240, rushChance: 0.32, rushSpeed: 1.8, rushHp: 0.6, // 돌격형 적: rushFrom초부터 rushChance 확률로 (빠르고 약함)
+    rushFrom: 240, rushRamp: 120, rushChance: 0.32, rushSpeed: 1.8, rushHp: 0.6, // 돌격형 적: rushFrom초부터 rushRamp초에 걸쳐 rushChance 확률까지 늘어남 (빠르고 약함)
+    closeBoss: 2,                                        // 가까이 붙어야 하는 베기·충격파·회전이 보스에게 주는 데미지 배수 (보스 한 마리에게 약해 4분 보스를 못 잡던 것을 고침)
     // 기술 진화
     evolvePairLevel: 2,      // 짝 강화가 이 단계 이상이어야 진화
     evolveEliteFrom: 360,    // 이 시간(초)부터 엘리트도 진화 상자를 떨어뜨림 (그 전에는 보스 상자로만)
@@ -34,6 +37,14 @@ const SWARM_AT = [150, 300, 420, 540]; // 사방에서 둘러싸는 습격 (초)
 const SWARM_SIZE = 36;
 const FLYBY_AT = [90, 210, 330, 450]; // 무리가 화면을 가로질러 지나가는 때 (초)
 const FLYBY_SIZE = 22, FLYBY_SPEED = 115;
+// 저주 규칙: 저주를 한 단계 올릴 때마다 하나씩 더해지고, 앞 단계 규칙은 그대로 남습니다. (설명은 lang의 web.survival.curse.rule1~5, 값을 바꾸면 설명도 같이 고치기)
+const CURSE_RULES = {
+    rushFrom: 150,                // 1단계: 돌격형 적이 TUNE.rushFrom 대신 이때부터 (초)
+    flybys: 2,                    // 2단계: 지나가는 떼가 이만큼의 방향에서 함께
+    berryLife: 12, berryBlink: 3, // 3단계: 떨어진 열매가 남아 있는 시간, 그중 깜빡이는 마지막 시간 (초)
+    swarmElites: 4,               // 4단계: 사방에서 몰려올 때 섞이는 엘리트 수
+    callAt: 0.5, callSize: 8,     // 5단계: 보스 체력이 이 비율이 되면 돌격형을 이만큼 부름 (보스마다 한 번)
+};
 const OPENING_SIZE = 12; // 시작하자마자 화면 안에 나와 있는 약한 무리
 const OPENING_MIN_DISTANCE = 160; // 시작 무리는 적어도 이만큼 떨어져 있습니다.
 const OPENING_RATE = 3;   // 처음 30초쯤은 초당 이만큼은 나옵니다.
@@ -84,6 +95,8 @@ const TRAIT = {
 const CRIT = { chances: [1 / 24, 1 / 8, 1 / 2, 1], mult: 1.5, sniperMult: 2.25 };
 // 기술·강화를 다 올린 뒤의 레벨업 회복량 (최대 체력 대비). 후반 생존에 크게 걸려 있어서 줄이면 난이도를 다시 맞춰야 합니다. (봇: 0이면 저주 3 클리어 60% → 24%)
 const HEAL_ON_LEVEL = 0.35;
+// 다 올린 뒤의 성장: 그때부터는 레벨업마다 회복과 함께 모든 기술의 위력이 step씩, max번까지 오릅니다. (끝없이 쌓이면 무한 모드 순위가 깨져서 상한을 둠)
+const GROWTH = { step: 0.02, max: 25 };
 const PLAYER_RADIUS = 7;
 const INVULN_SECONDS = 0.8;
 const EVOLVE_SECONDS = 2.6;      // 진화 장면 길이 (그동안 게임이 멈춥니다)
@@ -98,11 +111,51 @@ const DECOR_CHUNK = 160;
 const COOLDOWN = { bolt: 900, spray: 1300, slash: 950, nova: 2400, orbit: 0, chain: 1000, aura: 0 };
 // 연쇄 번개: 옮겨 갈 때 데미지 배수(예전 0.85)와 옮겨 가는 거리(예전 85)
 const CHAIN = { falloff: 1, range: 100 };
+// 가까이 붙어야 맞는 공격 모양 (TUNE.closeBoss)
+const CLOSE_KINDS = new Set(["slash", "nova", "orbit"]);
+// 멀리 쏘는 공격 모양 (나머지는 가까이서 때림. 지닌 물건 박식안경·힘의머리띠)
+const FAR_KINDS = new Set(["bolt", "spray", "chain"]);
+
+// 지닌 물건: 보스 상자에서 셋 중 하나를 골라 그 판 동안 지닙니다. 같은 물건은 한 번만 나오고, 손해 보는 효과는 없습니다.
+// 목록과 그림 순서는 Game/HeldItems.cs, 이름과 설명은 lang의 web.held.* (수치를 바꾸면 설명도 같이 고치기)
+// need: 이런 기술을 쓰고 있을 때만 나옵니다. (쓸모없는 물건이 나오지 않게)
+const HELD = {
+    leftovers: { regen: 0.007 },                        // 초당 회복 (최대 체력 대비)
+    focusSash: { hp: 0.3 },                             // 쓰러질 공격을 한 번 버티고 남는 체력
+    assaultVest: { guard: 0.88 },                       // 받는 데미지
+    rockyHelmet: { contact: 0.25, contactBoss: 0.03 },  // 부딪힌 적이 잃는 체력 (그 적 최대 체력 대비)
+    muscleBand: { power: 1.15, need: (w) => !FAR_KINDS.has(w.kind) && !w.status },
+    wiseGlasses: { power: 1.15, need: (w) => FAR_KINDS.has(w.kind) },
+    expertBelt: { power: 1.35 },                        // 효과가 굉장한 공격
+    scopeLens: { crit: 1, power: 2 },                   // 급소 랭크와 급소 데미지 배수
+    quickClaw: { cooldown: 0.9 },
+    wideLens: { range: 1.12 },
+    ironBall: { speed: 0.88 },                          // 적 이동 속도
+    luckyEgg: { exp: 1.2 },
+    kingsRock: { chance: 0.08, stun: 0.5 },             // 맞은 적이 풀죽어 멈추는 확률과 시간(초). 보스는 안 걸림
+    lightClay: { status: 1.3, need: (w) => !!w.status }, // 변화 기술 효과
+};
+const HELD_CELL = 12; // ui/held_items.png 한 칸 (점)
 
 // 오라: 범위 안의 모든 적을 계속 때리므로 한 번의 데미지는 작게 둡니다.
 const AURA_TICK = 0.8;      // 몇 초마다 때리는지
 const AURA_SCALE = 0.3;     // 기술 데미지의 몇 배인지
 const AURA_MAX_POWER = 60;  // 독 공격 기술처럼 위력이 큰 기술도 이 이상은 세지지 않습니다.
+
+// 변화 기술(칼춤·맹독 등): 이름값대로 하는 일이 다릅니다. w.status는 { 하는 일: 몫 }(SurvivalRules.StatusOf), 효과의 크기는 setup.statusValues(SurvivalRules.STATUS_VALUES)
+//   나에게(배운 동안 늘): atk 위력 / speed 이동 속도, 재사용 시간 / def 받는 데미지
+//   가까운 적에게(오라 범위): open 받는 데미지 / dull 공격 / slow 이동 속도 / poison 쌓이는 독 / para 느려지고 가끔 멈춤 / burn 화상, 공격 / sleep 가끔 모두 재움
+const STATUS_SELF = new Set(["atk", "speed", "def"]);
+const STATUS = {
+    radius: 34, radiusUp: 8,          // 오라 반지름: radius + radiusUp × 레벨
+    every: 0.8, last: 1.6,            // 오라 안의 적에게 거는 간격, 오라를 벗어난 뒤 남는 시간 (초)
+    dotEvery: 0.8, dotLast: 4, stacks: 5, // 독·화상 데미지 간격과 남는 시간 (초), 독이 쌓이는 횟수
+    eliteDot: 0.35, bossDot: 0.1,     // 독·화상은 최대 체력에 비례해서 엘리트·보스에게는 이만큼만
+    stopChance: 0.25, stopTime: 0.5,  // 마비: 걸릴 때마다 멈출 확률과 시간 (초)
+    sleepEvery: 4,                    // 재우는 간격 (초). 재사용 시간 강화로는 줄지 않음 (계속 재우게 되므로)
+    bossTime: 0.3,                    // 보스가 멈추거나 자는 시간 배수
+};
+const MAX_MARKS = 60; // 변화 기술에 걸린 적 머리 위 표시를 함께 보이는 최대 개수
 
 // 효과: 포켓몬과 같은 점 크기의 도트 그림 (그림은 survival-scenes.js, 화면에 찍는 일은 survival-dots.js)
 const MAX_FX = { hit: 24, crit: 8, poof: 40, cast: 6, spray: 8, slash: 8, nova: 8, chain: 24, levelup: 2, boom: 16, pulse: 6, mote: 40 }; // 종류마다 함께 보이는 최대 개수
@@ -155,7 +208,7 @@ export function getState() {
     const g = game, p = g.player, base = g.forms[0];
     return JSON.stringify({
         speciesId: g.form.speciesId,
-        hp: Math.ceil(p.hp), maxHp: Math.round(p.maxHp), level: g.level, exp: g.exp, expNext: g.expNext,
+        hp: Math.ceil(p.hp), maxHp: Math.round(p.maxHp), level: g.level, exp: Math.floor(g.exp), expNext: g.expNext, // 저주·행복의알로 경험치는 소수가 되는데 C#은 정수만 받음
         timeSec: Math.floor(g.time), kills: g.kills,
         weapons: g.weapons.map(w => w.level),
         weaponEvolved: g.weapons.map(w => !!w.evolved),
@@ -168,6 +221,7 @@ export function getState() {
         guard: Math.round(g.guardMul / base.guard * 100),
         cooldown: Math.round(g.cooldownMul * 100),
         pickup: Math.round(g.pickupRadius / PICKUP_RADIUS * 100),
+        items: Object.keys(g.held),
     });
 }
 
@@ -256,7 +310,7 @@ class Game {
             })());
         }
 
-        const files = new Set(["ui/icon_candy.png", "ui/icon_berry_red.png", "ui/icon_ball.png"]);
+        const files = new Set(["ui/icon_candy.png", "ui/icon_berry_red.png", "ui/icon_ball.png", "ui/held_items.png"]);
         for (const weapon of setup.weapons) files.add(`ui/fx_shot_${weapon.type}.png`);
         for (const name of new Set(DECOR)) files.add(`walk/${name}.png`);
         for (const file of files) jobs.push(loadImage(file).then(image => { this.images[file] = image; }));
@@ -317,7 +371,12 @@ class Game {
         // 특성 반격(정전기 등)의 데미지 기록 (결과 화면에는 따로 보이지 않음)
         this.traitSource = { ...this.weapons[0], index: -2, kind: "trait", slow: true, dealt: 0, ko: 0 };
         this.sturdyUsed = false;
+        s.statusValues ??= {};
         this.passives = Object.fromEntries(PASSIVES.map(p => [p, 0]));
+        this.growth = 0;          // 다 올린 뒤에 한 레벨업 횟수 (GROWTH)
+        this.held = {};           // 지닌 물건 (이름 → 효과 수치)
+        this.pendingItems = 0;    // 아직 고르지 않은 보스 상자의 물건
+        this.sashUsed = false;
         this.enemies = [];
         this.gems = [];
         this.shots = [];
@@ -473,14 +532,28 @@ class Game {
 
     // --- 능력치 ---
 
-    get powerMul() { return this.form.power * (1 + 0.12 * this.passives.might); }
+    get powerMul() { return this.form.power * (1 + 0.12 * this.passives.might) * (1 + GROWTH.step * this.growth) * (1 + this.statusOf("atk")); }
     get speed() {
         const trait = this.traitKey === "speed" ? TRAIT.speed
             : this.traitKey === "speedboost" ? 1 + Math.min(TRAIT.speedBoostMax, Math.floor(this.time / 60) * TRAIT.speedBoostStep) : 1;
-        return this.form.speed * (1 + 0.08 * this.passives.swift) * trait;
+        return this.form.speed * (1 + 0.08 * this.passives.swift) * trait * (1 + this.statusOf("speed"));
     }
-    get cooldownMul() { return Math.pow(0.92, this.passives.haste); }
+    get cooldownMul() { return Math.pow(0.92, this.passives.haste) * (this.held.quickClaw?.cooldown ?? 1) * (1 - this.statusOf("speed", 1)); }
+    // 기술이 닿는 거리 배수 (지닌 물건 광각렌즈)
+    get reach() { return this.held.wideLens?.range ?? 1; }
     get pickupRadius() { return PICKUP_RADIUS * (1 + 0.4 * this.passives.magnet) * (this.traitKey === "pickup" ? TRAIT.pickup : 1); }
+
+    // 배운 변화 기술이 지금 주는 효과의 크기 (안 배웠으면 0): 몫 × (Lv.1 값 + 레벨마다 더해지는 양). i: 값이 둘인 효과의 몇 번째인지
+    statusOf(kind, i = 0) {
+        let sum = 0;
+        for (const w of this.weapons) {
+            const share = w.level > 0 ? w.status?.[kind] : 0;
+            if (!share) continue;
+            const [base, step] = this.setup.statusValues[kind][i];
+            sum += share * (base + step * (this.lv(w) - 1));
+        }
+        return sum * (this.held.lightClay?.status ?? 1);
+    }
 
     // --- 특성 (setup.trait.key, 효과는 SurvivalRules.TRAITS와 lang의 web.survival.trait.*) ---
 
@@ -520,7 +593,7 @@ class Game {
 
     // 회복량 배수 (먹보 등: 열매·레벨업 회복)
     get traitHeal() { return this.traitKey === "glutton" ? TRAIT.glutton : 1; }
-    get guardMul() { return this.form.guard * Math.pow(0.92, this.passives.armor); }
+    get guardMul() { return this.form.guard * Math.pow(0.92, this.passives.armor) * (this.held.assaultVest?.guard ?? 1) * (1 - this.statusOf("def")); }
 
     // --- 진화: 게임 안 레벨이 진화 레벨(도감 기준, C#에서 계산)이 되면 다음 모습으로 (갈래가 여럿이면 고르기) ---
 
@@ -552,15 +625,7 @@ class Game {
         this.evolving = null;
         const p = this.player;
         p.invuln = Math.max(p.invuln, 1.2);
-        // 진화의 빛이 가까운 적을 밀어냅니다.
-        for (const e of this.enemies) {
-            if (e.dying || e.rank === "boss") continue;
-            const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-            if (d > EVOLVE_PUSH_RADIUS) continue;
-            const k = 260 * (1 - d / EVOLVE_PUSH_RADIUS) / e.size;
-            e.kbx += dx / d * k;
-            e.kby += dy / d * k;
-        }
+        this.pushAway(EVOLVE_PUSH_RADIUS); // 진화의 빛이 가까운 적을 밀어냅니다.
         const ratio = p.hp / p.maxHp;
         this.form = next;
         p.maxHp = next.maxHp * (1 + 0.15 * this.passives.vital) * this.traitHpMul;
@@ -569,6 +634,19 @@ class Game {
         this.addFx("levelup", "levelup", p.x, p.y + 4, { r: 24, pace: 0.8, follow: true });
         this.sound([[523, 90], [659, 90], [784, 90], [1047, 90], [1319, 260]]);
         this.checkEvolve();
+    }
+
+    // 가까운 적을 바깥으로 밀어냅니다. (보스 제외)
+    pushAway(radius) {
+        const p = this.player;
+        for (const e of this.enemies) {
+            if (e.dying || e.rank === "boss") continue;
+            const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+            if (d > radius) continue;
+            const k = 260 * (1 - d / radius) / e.size;
+            e.kbx += dx / d * k;
+            e.kby += dy / d * k;
+        }
     }
 
     needFor(level) {
@@ -608,8 +686,8 @@ class Game {
         }
 
         if (this.comboLeft > 0) this.comboLeft -= dt;
-        // 특성 재생력 등: 매초 조금 회복
-        const regen = this.traitKey === "regen" ? TRAIT.regen : this.traitKey === "regenLite" ? TRAIT.regenLite : 0;
+        // 특성 재생력 등과 먹다남은음식: 매초 조금 회복
+        const regen = (this.traitKey === "regen" ? TRAIT.regen : this.traitKey === "regenLite" ? TRAIT.regenLite : 0) + (this.held.leftovers?.regen ?? 0);
         if (regen > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * regen * dt);
         this.movePlayer(dt);
         this.spawn(dt);
@@ -633,6 +711,7 @@ class Game {
             if (this.form.next.length === 1) this.evolve(this.form.next[0]);
             else if (this.form.next.length > 1) this.offerEvolve();
         }
+        if (this.pendingItems > 0 && !this.awaitingChoice) this.offerItems();
         if (this.pendingLevels > 0 && !this.awaitingChoice) this.offerLevelUp();
     }
 
@@ -738,8 +817,9 @@ class Game {
     spawnSwarm() {
         const p = this.player;
         const distance = Math.hypot(this.halfW, this.halfH) + 10;
+        const gap = this.curse >= 4 && CURSE_RULES.swarmElites > 0 ? Math.floor(SWARM_SIZE / CURSE_RULES.swarmElites) : 0; // 엘리트를 고르게 섞음
         for (let i = 0; i < SWARM_SIZE; i++) {
-            const enemy = this.spawnEnemy(this.pickTier(), "normal");
+            const enemy = this.spawnEnemy(this.pickTier(), gap && i % gap === 0 ? "elite" : "normal");
             const angle = i / SWARM_SIZE * Math.PI * 2;
             enemy.x = p.x + Math.cos(angle) * distance;
             enemy.y = p.y + Math.sin(angle) * distance;
@@ -750,8 +830,14 @@ class Game {
 
     // 지나가는 떼: 한 종류가 줄지어 화면을 한쪽에서 반대쪽으로 곧게 가로지릅니다. (쫓아오지 않음)
     spawnFlyby() {
+        const angle = Math.random() * Math.PI * 2, count = this.curse >= 2 ? CURSE_RULES.flybys : 1;
+        for (let i = 0; i < count; i++) this.flybyFrom(angle + i * Math.PI / count);
+        this.showBanner(this.setup.texts?.flyby ?? "!", "#ffb74d");
+        this.sound([[660, 60], [0, 20], [660, 60], [0, 20], [880, 120]]);
+    }
+
+    flybyFrom(angle) {
         const p = this.player;
-        const angle = Math.random() * Math.PI * 2;
         const dx = Math.cos(angle), dy = Math.sin(angle);
         const distance = Math.hypot(this.halfW, this.halfH) + 30;
         const tier = this.pickTier();
@@ -767,8 +853,13 @@ class Game {
             e.life = (distance * 2 + 60) / FLYBY_SPEED;
             e.row = rowFor(dx, dy);
         }
-        this.showBanner(this.setup.texts?.flyby ?? "!", "#ffb74d");
-        this.sound([[660, 60], [0, 20], [660, 60], [0, 20], [880, 120]]);
+    }
+
+    // 저주 5단계: 보스가 화면 밖에서 돌격형을 부릅니다.
+    callRushers() {
+        for (let i = 0; i < CURSE_RULES.callSize; i++) this.spawnEnemy(this.pickTier(), "normal", true);
+        this.showBanner(this.setup.texts?.bossCall ?? "!", "#ff8a65");
+        this.sound([[440, 70], [0, 20], [440, 70], [0, 20], [587, 160]]);
     }
 
     // 시작 무리: 원조 장르처럼 시작하자마자 화면 가장자리 안쪽에 가장 약한 포켓몬들이 둘러서 있습니다.
@@ -791,7 +882,14 @@ class Game {
         this.banner = { text, color, t: 2.5 };
     }
 
-    spawnEnemy(tier, rank) {
+    // 돌격형 적이 나올 확률: 한꺼번에 쏟아지지 않게 rushRamp초에 걸쳐 서서히 늘어납니다.
+    get rushChance() {
+        const from = this.curse >= 1 ? CURSE_RULES.rushFrom : TUNE.rushFrom;
+        return TUNE.rushChance * Math.max(0, Math.min(1, (this.time - from) / TUNE.rushRamp));
+    }
+
+    // forceRush: 확률과 상관없이 돌격형으로
+    spawnEnemy(tier, rank, forceRush = false) {
         // 보스 번호는 무한 모드에서 계속 늘어납니다. (모습은 보스 목록을 돌아가며, 체력은 번호만큼 단단하게)
         const bossIndex = tier < 0 ? -1 - tier : 0;
         const def = tier < 0 ? this.bosses[bossIndex % this.bosses.length] : this.roster[tier];
@@ -800,7 +898,7 @@ class Game {
             * (1 + ENDLESS.hp * x10) * (1 + c * (this.setup.curseHp ?? 0));
         const strength = (1 + ENDLESS.damage * x10) * (1 + c * (this.setup.curseDamage ?? 0));
         const quick = 1 + c * (this.setup.curseSpeed ?? 0);
-        const rush = rank === "normal" && this.time >= TUNE.rushFrom && Math.random() < TUNE.rushChance;
+        const rush = rank === "normal" && (forceRush || Math.random() < this.rushChance);
         const rankHp = (rank === "boss" ? 25 + 15 * bossIndex : rank === "elite" ? 12 : 1)
             * (rank !== "normal" && this.traitKey === "pressure" ? TRAIT.pressure : 1); // 특성 프레셔
         const [x, y] = this.spawnPoint();
@@ -865,6 +963,8 @@ class Game {
     moveEnemies(dt) {
         const p = this.player;
         const far = Math.hypot(this.halfW, this.halfH) * 1.6;
+        const pace = this.held.ironBall?.speed ?? 1;
+        const drag = 1 - Math.min(0.8, this.statusOf("slow") + this.statusOf("para")); // 변화 기술로 느려진 적의 속도
         for (const e of this.enemies) {
             e.animMs += dt * 1000;
             if (e.hitMs > 0) e.hitMs -= dt * 1000;
@@ -874,15 +974,19 @@ class Game {
                 continue;
             }
             if (e.slow > 0) e.slow -= dt;
+            this.sting(e, dt);
+            if (e.dying) continue;
 
             const dx = p.x - e.x, dy = p.y - e.y;
             const dist = Math.hypot(dx, dy) || 1;
 
-            const frozen = this.time < this.freezeUntil && e.rank !== "boss";
+            // 얼음 아이템으로 얼었거나 잠깐 멈춘(풀죽은) 적은 움직이지도, 다치게 하지도 않습니다.
+            if (e.stun > 0) e.stun -= dt;
+            const frozen = e.stun > 0 || (this.time < this.freezeUntil && e.rank !== "boss");
             if (e.rank === "flyby") {
                 if (!frozen) {
-                    e.x += e.vx * dt;
-                    e.y += e.vy * dt;
+                    e.x += e.vx * pace * dt;
+                    e.y += e.vy * pace * dt;
                     e.life -= dt;
                     if (e.life <= 0) e.removed = true;
                 }
@@ -897,7 +1001,7 @@ class Game {
                 continue;
             }
 
-            const speed = e.speed * (e.slow > 0 ? 0.55 : 1);
+            const speed = e.speed * pace * Math.min(e.slow > 0 ? 0.55 : 1, e.dragUntil > this.time ? drag : 1);
             e.x += (dx / dist * speed + e.kbx) * dt;
             e.y += (dy / dist * speed + e.kby) * dt;
             e.kbx *= Math.pow(0.002, dt);
@@ -926,20 +1030,32 @@ class Game {
 
     hurtPlayer(amount, from) {
         const p = this.player;
-        const damage = Math.max(1, amount * this.guardMul * this.traitGuard());
+        const damage = Math.max(1, amount * this.guardMul * this.traitGuard() * (from ? this.weakened(from) : 1));
         p.hp -= damage;
         p.invuln = INVULN_SECONDS;
         this.addNumber(p.x, p.y - 14, Math.round(damage), "#ff5a5a");
         this.sound([[180, 50]]);
-        // 특성 반격(정전기·불꽃몸 등): 닿은 적이 그 적 최대 체력의 일부를 잃습니다.
-        if (from && !from.dying && this.traitKey === "contact")
-            this.damage(from, from.maxHp * (from.rank === "boss" ? TRAIT.contactBoss : TRAIT.contact), this.traitSource, 60, p.x, p.y);
+        // 특성 반격(정전기·불꽃몸 등)과 울퉁불퉁멧: 닿은 적이 그 적 최대 체력의 일부를 잃습니다.
+        if (from && !from.dying && (this.traitKey === "contact" || this.held.rockyHelmet)) {
+            const key = from.rank === "boss" ? "contactBoss" : "contact";
+            this.damage(from, from.maxHp * ((this.traitKey === "contact" ? TRAIT[key] : 0) + (this.held.rockyHelmet?.[key] ?? 0)), this.traitSource, 60, p.x, p.y);
+        }
         // 특성 옹골참: 한 판에 한 번, 쓰러질 공격을 체력 1로 버팁니다.
         if (p.hp <= 0 && this.traitKey === "sturdy" && !this.sturdyUsed) {
             this.sturdyUsed = true;
             p.hp = 1;
             p.invuln = 1.5;
             this.showBanner(this.setup.texts?.sturdy ?? "!", "#ffd54f");
+            return;
+        }
+        // 기합의띠: 한 판에 한 번, 쓰러질 공격을 버티고 다시 싸웁니다.
+        if (p.hp <= 0 && this.held.focusSash && !this.sashUsed) {
+            this.sashUsed = true;
+            p.hp = p.maxHp * this.held.focusSash.hp;
+            p.invuln = 2;
+            this.pushAway(EVOLVE_PUSH_RADIUS);
+            this.showBanner(this.setup.texts?.sash ?? "!", "#ffd54f");
+            this.addFx("levelup", "levelup", p.x, p.y + 4, { r: 24, follow: true });
             return;
         }
         if (p.hp <= 0) {
@@ -953,7 +1069,8 @@ class Game {
     // --- 무기 ---
 
     // 공격에 쓰는 레벨. 진화한 기술은 Lv.5보다 TUNE.evolvedLevelBonus만큼 더 높은 레벨로 계산합니다. (개수·범위·데미지가 모두 늘어남)
-    lv(w) { return w.level + (w.evolved ? TUNE.evolvedLevelBonus : 0); }
+    // 변화 기술은 합체해도 위력 배수(TUNE.unionPower) 대신 한 레벨 더 높게 칩니다.
+    lv(w) { return w.level + (w.evolved ? TUNE.evolvedLevelBonus : 0) + (w.status && w.united ? 1 : 0); }
 
     // --- 기술 진화: 기술 Lv.5 + 짝 강화(EVOLVE_PAIR)가 있을 때 상자를 열면 진화합니다. ---
 
@@ -1012,11 +1129,19 @@ class Game {
         const levelMul = 1 + 0.3 * (this.lv(w) - 1);
         const eff = e.def.eff?.[w.index] ?? 1;
         // 급소면 바로 뒤의 damage()가 숫자와 효과를 다르게 보여 줍니다.
-        const stage = Math.min(3, (w.crit ?? 0) + (this.traitKey === "crit" || this.traitKey === "sniper" ? 1 : 0));
+        const stage = Math.min(3, (w.crit ?? 0) + (this.traitKey === "crit" || this.traitKey === "sniper" ? 1 : 0) + (this.held.scopeLens?.crit ?? 0));
         this.critHit = Math.random() < CRIT.chances[stage];
-        const crit = this.critHit ? (this.traitKey === "sniper" ? CRIT.sniperMult : CRIT.mult) : 1;
+        const crit = this.critHit ? Math.max(this.traitKey === "sniper" ? CRIT.sniperMult : CRIT.mult, this.held.scopeLens?.power ?? 0) : 1;
         const union = w.united ? TUNE.unionPower : 1;
-        return w.power / 4 * this.powerMul * levelMul * eff * this.traitPower(w) * crit * union * (0.9 + Math.random() * 0.2);
+        const close = e.rank === "boss" && CLOSE_KINDS.has(w.kind) ? TUNE.closeBoss : 1;
+        const open = e.weakUntil > this.time ? 1 + this.statusOf("open") : 1; // 변화 기술로 방어가 내려간 적
+        return w.power / 4 * this.powerMul * levelMul * eff * this.traitPower(w) * this.heldPower(w, eff) * crit * union * close * open * (0.9 + Math.random() * 0.2);
+    }
+
+    // 지닌 물건의 위력 배수 (힘의머리띠·박식안경·달인의띠)
+    heldPower(w, eff) {
+        const h = this.held;
+        return ((FAR_KINDS.has(w.kind) ? h.wiseGlasses : h.muscleBand)?.power ?? 1) * (eff > 1 ? h.expertBelt?.power ?? 1 : 1);
     }
 
     fireWeapons(dt) {
@@ -1031,7 +1156,7 @@ class Game {
             if (w.cd > 0) continue;
             const base = COOLDOWN[w.kind] * w.cooldown * this.cooldownMul * (w.evolved ? TUNE.evolvedCooldown : 1);
 
-            const target = this.nearest(p.x, p.y, w.kind === "slash" ? 46 + 7 * this.lv(w) : 220);
+            const target = this.nearest(p.x, p.y, (w.kind === "slash" ? 46 + 7 * this.lv(w) : 220) * this.reach);
             if (!target && w.kind !== "nova") { w.cd = 120; continue; }
             w.cd = base;
             w.cdMax = base; // 화면 오른쪽 재사용 시간 표시용
@@ -1055,7 +1180,7 @@ class Game {
         const pierce = (this.lv(w) >= 4 ? 2 : 1) + (w.evolved ? 2 : 0);
         for (let i = 0; i < count; i++) {
             const angle = aim + (i - (count - 1) / 2) * 0.16;
-            this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * 230, vy: Math.sin(angle) * 230, life: 1.3, pierce, radius: 5, hit: new Set(), size: 16 });
+            this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * 230, vy: Math.sin(angle) * 230, life: 1.3 * this.reach, pierce, radius: 5, hit: new Set(), size: 16 });
         }
         // 쏘는 순간 내 포켓몬 앞에서 작게 번쩍입니다.
         this.addFx("cast", "cast", this.player.x + Math.cos(aim) * 13, this.player.y + Math.sin(aim) * 13 + 2, { type: w.type, angle: aim, follow: true, union: w.united });
@@ -1063,15 +1188,15 @@ class Game {
 
     fireSpray(w, aim) {
         const count = 3 + this.lv(w) + w.extra;
-        const spread = 0.9;
+        const spread = 0.9, life = (0.42 + this.lv(w) * 0.04) * this.reach;
         for (let i = 0; i < count; i++) {
             const angle = aim + (i / (count - 1) - 0.5) * spread + (Math.random() - 0.5) * 0.1;
             const speed = 170 + Math.random() * 40;
             // 불꽃·물줄기는 앞의 적을 뚫고 지나갑니다. (Lv.3부터 2마리)
-            this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0.42 + this.lv(w) * 0.04, pierce: this.lv(w) >= 3 ? 2 : 1, radius: 5, hit: new Set(), size: 12, hidden: true });
+            this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life, pierce: this.lv(w) >= 3 ? 2 : 1, radius: 5, hit: new Set(), size: 12, hidden: true });
         }
         // 불꽃·물줄기가 실제로 닿는 거리(평균 속도 190 x 날아가는 시간)만큼 그립니다.
-        const reach = 190 * (0.42 + this.lv(w) * 0.04);
+        const reach = 190 * life;
         this.addFx(this.dots?.pictureOf(w), "spray", this.player.x, this.player.y + 2, { type: w.type, r: reach, angle: aim, ...this.shotVariant(w), follow: true, union: w.united });
     }
 
@@ -1082,7 +1207,7 @@ class Game {
     }
 
     fireSlash(w, aim) {
-        const radius = 42 + 7 * this.lv(w);
+        const radius = (42 + 7 * this.lv(w)) * this.reach;
         const half = 1.05;
         const v = this.shotVariant(w);
         const swing = (angle, back) => {
@@ -1101,7 +1226,7 @@ class Game {
 
     fireNova(w) {
         // 화면 전체를 쓸지 않도록 범위와 데미지를 조금 낮게 둡니다. (Lv.5 반경 98)
-        const radius = 53 + 9 * this.lv(w);
+        const radius = (53 + 9 * this.lv(w)) * this.reach;
         this.near(this.player.x, this.player.y, radius, (e) => this.damage(e, this.weaponDamage(w, e) * 0.8 * (1 + 0.3 * w.extra), w, 160));
         this.addFx(this.dots?.pictureOf(w), "nova", this.player.x, this.player.y + 4, { type: w.type, r: radius, ...this.shotVariant(w), follow: true, union: w.united });
     }
@@ -1117,7 +1242,7 @@ class Game {
         zap(first);
         let current = first;
         for (let i = 0; i < jumps; i++) {
-            const next = this.nearest(current.x, current.y, CHAIN.range, visited);
+            const next = this.nearest(current.x, current.y, CHAIN.range * this.reach, visited);
             if (!next) break;
             visited.add(next);
             points.push([next.x, next.y]);
@@ -1131,14 +1256,14 @@ class Game {
     updateOrbit(w, dt) {
         const count = 2 + Math.floor(this.lv(w) / 2) + w.extra;
         // 회전 기술이 여러 개면 서로 다른 거리와 방향에서 돕니다.
-        const radius = 36 + 6 * this.lv(w) + (w.index % 2) * 12;
+        const radius = (36 + 6 * this.lv(w) + (w.index % 2) * 12) * this.reach;
         w.angle += dt * (2.6 + 0.15 * this.lv(w)) * (w.index % 2 ? -1 : 1);
         w.orbs = [];
         for (let i = 0; i < count; i++) {
             const angle = w.angle + w.index * 0.9 + i * Math.PI * 2 / count;
             const x = this.player.x + Math.cos(angle) * radius, y = this.player.y + Math.sin(angle) * radius;
             w.orbs.push([x, y]);
-            this.near(x, y, 10, (e) => {
+            this.near(x, y, 10 * this.reach, (e) => {
                 const until = e.hitBy[w.index] ?? 0;
                 if (this.time < until) return;
                 e.hitBy[w.index] = this.time + 0.4;
@@ -1148,7 +1273,8 @@ class Game {
     }
 
     updateAura(w, dt) {
-        w.radius = 30 + 7 * this.lv(w);
+        if (w.status) { this.updateStatus(w, dt); return; }
+        w.radius = (30 + 7 * this.lv(w)) * this.reach;
         w.tick -= dt;
         if (w.tick > 0) return;
         w.tick = AURA_TICK * w.cooldown * this.cooldownMul * (w.evolved ? TUNE.evolvedCooldown : 1);
@@ -1165,12 +1291,76 @@ class Game {
         }
     }
 
+    // 변화 기술: 나에게 거는 효과는 statusOf로 늘 셈하고, 적에게 거는 효과는 때마다 오라 안의 적에게 다시 겁니다.
+    updateStatus(w, dt) {
+        const p = this.player, foe = Object.keys(w.status).some(kind => !STATUS_SELF.has(kind));
+        w.radius = foe ? (STATUS.radius + STATUS.radiusUp * this.lv(w)) * this.reach : 0;
+        w.tick -= dt;
+        if (w.tick > 0) return;
+        w.every = w.tick = w.status.sleep ? STATUS.sleepEvery : STATUS.every;
+        if (foe) {
+            let count = 0;
+            this.near(p.x, p.y, w.radius, (e) => { count++; this.afflict(e, w); });
+            if (w.status.sleep && count === 0) { w.tick = 0.2; return; } // 재울 적이 올 때까지 기다림
+            this.addFx("pulse", "pulse", p.x, p.y + 4, { type: w.type, r: w.radius, follow: true, ground: true });
+        }
+        // 떠오르는 알갱이: 적에게 거는 기술은 오라 안에서, 나에게 거는 기술은 내 발밑에서
+        for (let i = 0; i < 2 + this.lv(w) / 2; i++) {
+            const angle = Math.random() * Math.PI * 2, distance = Math.sqrt(Math.random()) * (w.radius || 14);
+            this.addFx("mote", "mote", p.x + Math.cos(angle) * distance, p.y + Math.sin(angle) * distance * 0.8, { type: w.type, vy: -18 - Math.random() * 22, delay: Math.random() * 0.2 });
+        }
+    }
+
+    // 오라 안의 적에게 변화 기술의 상태를 겁니다.
+    afflict(e, w) {
+        const t = this.time, s = w.status, stop = e.rank === "boss" ? STATUS.bossTime : 1;
+        e.markBy = w;
+        if (s.open || s.dull) e.weakUntil = t + STATUS.last;
+        if (s.slow || s.para) e.dragUntil = t + STATUS.last;
+        if (s.poison) {
+            e.poison = Math.min(STATUS.stacks, (e.poisonUntil > t ? e.poison : 0) + 1);
+            e.poisonUntil = t + STATUS.dotLast;
+        }
+        if (s.burn) e.burnUntil = t + STATUS.dotLast;
+        if (s.para) {
+            e.paraUntil = t + STATUS.last;
+            if (!(e.stun > 0) && Math.random() < STATUS.stopChance) e.stun = STATUS.stopTime * stop;
+        }
+        if (s.sleep) {
+            e.stun = Math.max(e.stun ?? 0, this.statusOf("sleep") * stop);
+            e.sleepUntil = t + e.stun;
+        }
+    }
+
+    // 독과 화상: 걸려 있는 동안 dotEvery초마다 최대 체력의 일부를 잃습니다.
+    sting(e, dt) {
+        const poison = e.poisonUntil > this.time ? e.poison * this.statusOf("poison") : 0;
+        const burn = e.burnUntil > this.time ? this.statusOf("burn") : 0;
+        if (poison + burn <= 0) return;
+        e.dot = (e.dot ?? 0) + dt;
+        if (e.dot < STATUS.dotEvery) return;
+        e.dot -= STATUS.dotEvery;
+        this.damage(e, e.maxHp * (poison + burn) * (e.rank === "boss" ? STATUS.bossDot : e.rank === "elite" ? STATUS.eliteDot : 1), e.markBy, 0);
+    }
+
+    // 변화 기술로 약해진 적의 공격 배수 (공격 내리기, 화상)
+    weakened(e) {
+        return (e.weakUntil > this.time ? 1 - this.statusOf("dull") : 1) * (e.burnUntil > this.time ? 1 - this.statusOf("burn", 1) : 1);
+    }
+
     damage(e, amount, w, knockback, fromX, fromY) {
         if (e.dying) return;
         w.dealt = (w.dealt ?? 0) + Math.max(0, Math.min(amount, e.hp));
         e.hp -= amount;
         e.hitMs = 90;
+        // 저주 5단계: 보스는 체력이 절반이 되면 한 번 돌격형을 부릅니다.
+        if (this.curse >= 5 && e.rank === "boss" && !e.called && e.hp > 0 && e.hp <= e.maxHp * CURSE_RULES.callAt) {
+            e.called = true;
+            this.callRushers();
+        }
         if (w.slow) e.slow = Math.max(e.slow, 1);
+        // 왕의징표석: 맞은 적이 가끔 풀죽어 잠깐 멈춥니다.
+        if (this.held.kingsRock && !w.status && e.rank !== "boss" && !(e.stun > 0) && Math.random() < HELD.kingsRock.chance) e.stun = HELD.kingsRock.stun;
         if (knockback > 0 && e.rank !== "boss") {
             const sx = fromX ?? this.player.x, sy = fromY ?? this.player.y;
             const dx = e.x - sx, dy = e.y - sy, d = Math.hypot(dx, dy) || 1;
@@ -1180,12 +1370,12 @@ class Game {
         }
         const crit = this.critHit;
         this.critHit = false;
-        this.addNumber(e.x, e.y - 10 * e.size, Math.max(1, Math.round(amount)), crit ? "#ffd23c" : "#ffffff", crit);
+        this.addNumber(e.x, e.y - 10 * e.size, Math.max(1, Math.round(amount)), crit ? "#ffd23c" : w.status ? "#e3b1ff" : "#ffffff", crit); // 독·화상은 연보라 숫자
         if (crit) this.addFx("crit", "crit", e.x, e.y - 5 * e.size, { r: 15 * Math.sqrt(e.size) });
         if (!(e.sparkUntil > this.time)) {
             e.sparkUntil = this.time + 0.15;
             const sx = fromX ?? this.player.x, sy = fromY ?? this.player.y;
-            if (w.kind !== "chain") this.addFx(HIT_PICTURE[w.kind] ?? "burst", "hit", e.x, e.y - 2 * e.size, {
+            if (w.kind !== "chain" && !w.status) this.addFx(HIT_PICTURE[w.kind] ?? "burst", "hit", e.x, e.y - 2 * e.size, {
                 type: w.type, r: 9 * Math.sqrt(e.size) * (w.united ? UNION_SCALE : 1), angle: Math.atan2(e.y - sy, e.x - sx), union: w.united,
             });
         }
@@ -1206,7 +1396,7 @@ class Game {
         this.addFx("poof", "poof", e.x, e.y + 3 * e.size, { r: 10 * e.size });
 
         if (e.rank === "boss") {
-            this.dropGem(e.x, e.y, "chest", 1); // value 1: 보스 상자 (레벨업 2번)
+            this.dropGem(e.x, e.y, "chest", 1); // value 1: 보스 상자 (지닌 물건과 레벨업)
             this.bossRef = null;
             return;
         }
@@ -1220,7 +1410,7 @@ class Game {
 
     dropGem(x, y, kind, value) {
         if (kind !== "candy") {
-            this.gems.push({ x, y, kind, value, pulled: false });
+            this.gems.push({ x, y, kind, value, pulled: false, born: this.time });
             return;
         }
         // 바닥에 놓인 사탕 (나에게 끌려오는 중인 사탕은 빼고)
@@ -1284,7 +1474,10 @@ class Game {
             const dx = p.x - g.x, dy = p.y - g.y;
             const d = Math.hypot(dx, dy);
             if (!g.pulled && d < radius) g.pulled = true;
-            if (!g.pulled) continue;
+            if (!g.pulled) {
+                if (this.berryLeft(g) <= 0) g.taken = true;
+                continue;
+            }
             const speed = 260 + (radius - Math.min(d, radius)) * 2;
             g.x += dx / (d || 1) * speed * dt;
             g.y += dy / (d || 1) * speed * dt;
@@ -1295,6 +1488,9 @@ class Game {
         }
         this.gems = this.gems.filter(g => !g.taken);
     }
+
+    // 저주 3단계부터: 떨어진 열매가 사라지기까지 남은 시간 (초)
+    berryLeft(g) { return g.kind === "berry" && this.curse >= 3 ? CURSE_RULES.berryLife - (this.time - g.born) : Infinity; }
 
     collect(g) {
         const p = this.player;
@@ -1334,17 +1530,20 @@ class Game {
             return;
         }
         if (g.kind === "chest") {
-            // 상자: 진화할 수 있는 기술이 있으면 하나 진화. 보스 상자는 회복과 레벨업 2번도.
+            // 상자: 진화할 수 있는 기술이 있으면 하나 진화. 보스 상자는 회복과 레벨업 1번, 지닌 물건 고르기도.
             // 진화할 기술이 없으면 기술 합체를 고르게 합니다.
             const evolvable = this.weapons.find(w => this.canEvolveWeapon(w));
             if (evolvable) this.evolveWeapon(evolvable);
             else if (!this.awaitingChoice && this.unionPairs().length > 0) this.offerUnion();
             p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (g.value ? 0.3 : 0.1));
-            if (g.value) this.pendingLevels += 2;
+            if (g.value) {
+                this.pendingLevels++;
+                this.pendingItems++;
+            }
             this.sound([[784, 60], [988, 60], [1175, 60], [1568, 160]]);
             return;
         }
-        this.exp += g.value * (1 + this.curse * (this.setup.curseExp ?? 0)); // 저주를 걸면 경험치도 더
+        this.exp += g.value * (1 + this.curse * (this.setup.curseExp ?? 0)) * (this.held.luckyEgg?.exp ?? 1); // 저주를 걸면 경험치도 더
         while (this.exp >= this.expNext) {
             this.exp -= this.expNext;
             this.level++;
@@ -1454,20 +1653,54 @@ class Game {
         this.sendChoice(options.map(({ weight, ...o }) => o));
     }
 
-    // 강화가 다 끝난 뒤의 레벨업: 최대 체력의 HEAL_ON_LEVEL만큼 회복하고 머리 위에 초록 숫자만 띄웁니다.
+    // 강화가 다 끝난 뒤의 레벨업: 최대 체력의 HEAL_ON_LEVEL만큼 회복하고(머리 위에 초록 숫자) 위력이 조금 오릅니다. (왼쪽 아래 ✨)
     autoHeal() {
         const p = this.player;
         const gain = Math.min(p.maxHp - p.hp, p.maxHp * HEAL_ON_LEVEL * this.traitHeal);
         p.hp += gain;
+        this.growth = Math.min(GROWTH.max, this.growth + 1);
         this.pendingLevels = Math.max(0, this.pendingLevels - 1);
         if (gain >= 1) this.addNumber(p.x, p.y - 22, `+${Math.round(gain)}`, "#5fe06b");
         this.sound([[988, 40], [1319, 70]]);
     }
 
-    // 고르는 화면을 C#에 띄웁니다. 진화 고르기에는 다시 뽑기·건너뛰기·지우기를 쓰지 않습니다.
+    // --- 지닌 물건: 보스 상자를 열면 셋 중 하나를 고릅니다. 건너뛰거나 더 고를 물건이 없으면 레벨업을 한 번 더 합니다. ---
+
+    // 아직 안 가졌고 지금 쓸모 있는 물건 (예: 힘의머리띠는 가까이서 때리는 기술이 있어야)
+    itemPool() {
+        return (this.setup.items ?? []).filter(name => HELD[name] && !this.held[name]
+            && (!HELD[name].need || this.weapons.some(w => w.level > 0 && HELD[name].need(w))));
+    }
+
+    offerItems() {
+        this.pendingItems--;
+        const pool = this.itemPool(), options = [];
+        while (options.length < 3 && pool.length > 0) {
+            const name = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+            options.push({ id: `i_${name}`, kind: "item", name, level: 0 });
+        }
+        if (options.length === 0) {
+            this.pendingLevels++;
+            return;
+        }
+        this.awaitingChoice = true;
+        this.keys.clear();
+        this.stick = null;
+        this.sound([[784, 60], [988, 60], [1319, 120]]);
+        this.sendChoice(options);
+    }
+
+    takeItem(name) {
+        if (!HELD[name] || this.held[name]) return;
+        this.held[name] = HELD[name];
+        this.addFx("levelup", "levelup", this.player.x, this.player.y + 4, { r: 22, follow: true });
+        this.sound([[659, 60], [880, 60], [1175, 140]]);
+    }
+
+    // 고르는 화면을 C#에 띄웁니다. 진화·지닌 물건 고르기에는 다시 뽑기·건너뛰기·지우기를 쓰지 않습니다. (물건은 따로 "대신 레벨업" 버튼)
     sendChoice(options) {
         this.lastOptions = options;
-        const tools = !["evolve", "heal", "union"].includes(options[0]?.kind);
+        const tools = !["evolve", "heal", "union", "item"].includes(options[0]?.kind);
         this.dotnet.invokeMethodAsync("OnLevelUp", JSON.stringify({
             options,
             reroll: tools ? this.rerolls : -1,
@@ -1478,14 +1711,20 @@ class Game {
 
     // 다시 뽑기: 카드 3장을 새로 뽑습니다.
     reroll() {
-        if (!this.awaitingChoice || this.rerolls <= 0 || ["evolve", "union"].includes(this.lastOptions?.[0]?.kind)) return;
+        if (!this.awaitingChoice || this.rerolls <= 0 || ["evolve", "union", "item"].includes(this.lastOptions?.[0]?.kind)) return;
         this.rerolls--;
         this.sound([[660, 40], [880, 60]]);
         this.offerLevelUp();
     }
 
-    // 건너뛰기: 이번 레벨업은 고르지 않고 넘어갑니다.
+    // 건너뛰기: 이번 레벨업은 고르지 않고 넘어갑니다. 지닌 물건은 받지 않는 대신 레벨업을 한 번 더 합니다.
     skip() {
+        if (this.awaitingChoice && this.lastOptions?.[0]?.kind === "item") {
+            this.pendingLevels++;
+            this.awaitingChoice = false;
+            this.last = performance.now();
+            return;
+        }
         if (!this.awaitingChoice || this.skips <= 0 || ["evolve", "union"].includes(this.lastOptions?.[0]?.kind)) return;
         this.skips--;
         this.pendingLevels = Math.max(0, this.pendingLevels - 1);
@@ -1495,7 +1734,7 @@ class Game {
 
     // 지우기: 고른 카드를 이 판에서 다시 나오지 않게 하고, 카드를 새로 뽑습니다. (다시 뽑기 횟수는 쓰지 않음)
     banish(id) {
-        if (!this.awaitingChoice || this.banishes <= 0 || id === "heal" || id.startsWith("e") || id.startsWith("u")) return;
+        if (!this.awaitingChoice || this.banishes <= 0 || id === "heal" || id.startsWith("e") || id.startsWith("u") || id.startsWith("i_")) return;
         this.banishes--;
         this.banished.add(id);
         this.sound([[330, 60], [220, 90]]);
@@ -1518,8 +1757,15 @@ class Game {
             this.last = performance.now();
             return;
         }
+        if (id.startsWith("i_")) {
+            this.takeItem(id.slice(2));
+            this.awaitingChoice = false;
+            this.last = performance.now();
+            return;
+        }
         if (id === "heal") {
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * HEAL_ON_LEVEL * this.traitHeal);
+            this.growth = Math.min(GROWTH.max, this.growth + 1);
         } else if (id.startsWith("w")) {
             const w = this.weapons[Number(id.slice(1))];
             if (w && w.level < WEAPON_MAX) w.level++;
@@ -1585,6 +1831,7 @@ class Game {
             itemDamage: Math.round(this.bombSource.dealt), itemKills: this.bombSource.ko,
             bestCombo: this.bestCombo,
             curse: this.curse,
+            items: Object.keys(this.held),
         }));
     }
 
@@ -1626,6 +1873,7 @@ class Game {
 
         if (this.dots) {
             this.air.begin(left, top, width, height);
+            this.stampMarks();
             this.stampStatus();
             this.stampOrbs();
             this.stampShots();
@@ -1735,7 +1983,10 @@ class Game {
         const candy = this.images["ui/icon_candy.png"], berry = this.images["ui/icon_berry_red.png"], ball = this.images["ui/icon_ball.png"];
         const bob = Math.sin(this.time * 6) * 1;
         for (const g of this.gems) {
-            if (g.kind === "berry" && berry) ctx.drawImage(berry, g.x - 5, g.y - 5 + bob, 10, 10);
+            if (g.kind === "berry" && berry) {
+                if (this.berryLeft(g) < CURSE_RULES.berryBlink && Math.floor(this.time * 8) % 2) continue; // 곧 사라질 열매는 깜빡임
+                ctx.drawImage(berry, g.x - 5, g.y - 5 + bob, 10, 10);
+            }
             else if (g.kind === "chest" && ball) ctx.drawImage(ball, g.x - 9, g.y - 9 + bob, 18, 18);
             else if (ITEM_ICONS[g.kind]) {
                 ctx.font = "12px sans-serif";
@@ -1821,7 +2072,8 @@ class Game {
         if (e.dying) ctx.globalAlpha = Math.max(0, e.dieMs / 220);
         else if (e.hitMs > 0) ctx.globalAlpha = 0.55;
         const frozen = this.time < this.freezeUntil && e.rank !== "boss" && !e.dying;
-        if (sprite) this.drawSprite(sprite, e.x, e.y, e.row, frozen ? 0 : e.animMs, e.size, frozen);
+        const still = frozen || (e.stun > 0 && !e.dying); // 멈춘 적은 걷는 동작도 멈춥니다.
+        if (sprite) this.drawSprite(sprite, e.x, e.y, e.row, still ? 0 : e.animMs, e.size, still);
         else {
             ctx.fillStyle = "#c04040";
             ctx.fillRect(e.x - 6, e.y - 6, 12, 12);
@@ -1852,20 +2104,36 @@ class Game {
         }
     }
 
-    // 오라: 내 발밑에 오라 범위만큼 깔리는 그림
+    // 오라: 내 발밑에 오라 범위만큼 깔리는 그림. 나에게 거는 변화 기술은 범위가 없어서, 방어 올리기만 몸 둘레에 작은 방어막을 그립니다.
     stampAuras() {
         for (const w of this.weapons) {
-            if (w.level === 0 || w.kind !== "aura" || !w.radius) continue;
+            if (w.level === 0 || w.kind !== "aura") continue;
             // 머리 위에 표시하는 오라(분노·가속·잠 등)는 발밑에 마법진을 그립니다.
-            const name = this.dots.FX[this.dots.pictureOf(w)].head ? "rune" : this.dots.pictureOf(w);
-            this.ground.play(name, this.time / this.dots.FX[name].s % 1, this.player.x, this.player.y + 4, { type: w.type, r: w.radius, union: w.united });
+            const head = this.dots.FX[this.dots.pictureOf(w)].head, name = head ? "rune" : this.dots.pictureOf(w);
+            const r = w.radius || (w.status && !head ? 17 : 0);
+            if (r) this.ground.play(name, this.time / this.dots.FX[name].s % 1, this.player.x, this.player.y + 4, { type: w.type, r, union: w.united });
         }
     }
 
-    // 변화 기술 오라의 상태 표시(분노·가속·잠 등): 내 포켓몬 머리 위. 여러 개면 옆으로 나란히 둡니다.
+    // 나에게 거는 변화 기술의 표시(분노·가속 등): 내 포켓몬 머리 위. 여러 개면 옆으로 나란히 둡니다.
     stampStatus() {
-        const marks = this.weapons.filter(w => w.level > 0 && w.kind === "aura" && this.dots.FX[this.dots.pictureOf(w)].head).map(w => this.dots.pictureOf(w));
+        const marks = this.weapons.filter(w => w.level > 0 && w.kind === "aura" && !w.radius && this.dots.FX[this.dots.pictureOf(w)].head).map(w => this.dots.pictureOf(w));
         marks.forEach((name, i) => this.air.play(name, this.time / this.dots.FX[name].s % 1, this.player.x + (i - (marks.length - 1) / 2) * 18, this.player.y - 21));
+    }
+
+    // 변화 기술에 걸린 적의 표시: 머리 위에 작은 그림 하나 (잠 > 마비 > 화상 > 독 > 능력 내림)
+    stampMarks() {
+        const t = this.time, foes = this.weapons.some(w => w.level > 0 && w.status && w.radius);
+        if (!foes) return;
+        let count = 0;
+        for (const e of this.enemies) {
+            if (e.dying || !e.markBy) continue;
+            const name = e.sleepUntil > t ? "markSleep" : e.paraUntil > t ? "markPara" : e.burnUntil > t ? "markBurn" : e.poisonUntil > t ? "markPoison"
+                : e.weakUntil > t || e.dragUntil > t ? (e.markBy.fx === "st_charmed" ? "markCharm" : "markDown") : "";
+            if (!name) continue;
+            this.air.play(name, e.animMs / 1000 / this.dots.FX[name].s % 1, e.x, e.y - 11 * e.size - 2);
+            if (++count >= MAX_MARKS) break;
+        }
     }
 
     stampShots() {
@@ -2045,9 +2313,13 @@ class Game {
     // 기술의 남은 재사용 시간 (0~1). 계속 도는 기술(orbit)은 null
     cooldownOf(w) {
         if (w.kind === "orbit") return null;
-        if (w.kind === "aura") return Math.max(0, Math.min(1, w.tick / (AURA_TICK * w.cooldown * this.cooldownMul)));
+        if (w.status && !w.status.sleep) return null; // 변화 기술은 늘 걸려 있음 (재우기만 간격이 있음)
+        if (w.kind === "aura") return Math.max(0, Math.min(1, w.tick / this.auraEvery(w)));
         return w.cdMax ? Math.max(0, Math.min(1, w.cd / w.cdMax)) : 0;
     }
+
+    // 오라가 때리는(재우는) 간격 (초)
+    auraEvery(w) { return w.status ? w.every ?? STATUS.every : AURA_TICK * w.cooldown * this.cooldownMul; }
 
     // 기술 그림 하나와 재사용 시간 표시 (시계 방향으로 어둠이 걷힘)
     drawSkillIcon(w, x, y, size) {
@@ -2077,8 +2349,8 @@ class Game {
             ctx.closePath();
             ctx.fillStyle = "rgb(8 10 20 / 62%)";
             ctx.fill();
-            const seconds = w.kind === "aura" ? left * AURA_TICK * w.cooldown * this.cooldownMul : w.cd / 1000;
-            if (seconds >= 0.3 && (w.kind === "aura" ? AURA_TICK : (w.cdMax ?? 0) / 1000) >= 1.2) {
+            const seconds = w.kind === "aura" ? left * this.auraEvery(w) : w.cd / 1000;
+            if (seconds >= 0.3 && (w.kind === "aura" ? this.auraEvery(w) : (w.cdMax ?? 0) / 1000) >= 1.2) {
                 ctx.font = `bold ${Math.round(size * 0.32)}px sans-serif`;
                 ctx.textAlign = "center";
                 this.outlinedText(seconds.toFixed(1), cx, cy + 1, "#ffffff");
@@ -2172,10 +2444,10 @@ class Game {
         return { left: x, right: x + w, top: y, bottom: y + h };
     }
 
-    // 강화(패시브) 그림을 한 줄로 늘어놓습니다. (아래 기준, 넘치면 위로 한 줄 더)
+    // 강화(패시브)와 다 올린 뒤의 성장(✨), 지닌 물건 그림을 한 줄로 늘어놓습니다. (아래 기준, 넘치면 위로 한 줄 더)
     drawPassives(x, bottom, width) {
-        const ctx = this.ctx;
-        const list = PASSIVES.filter(name => this.passives[name] > 0);
+        const ctx = this.ctx, sheet = this.images["ui/held_items.png"];
+        const list = [...PASSIVES.filter(name => this.passives[name] > 0), ...(this.growth > 0 ? ["growth"] : []), ...Object.keys(this.held)];
         if (list.length === 0) return;
         const size = 24, gap = 4, perRow = Math.max(1, Math.floor((width + gap) / (size + gap)));
         list.forEach((name, i) => {
@@ -2184,16 +2456,21 @@ class Game {
             if (ctx.roundRect) ctx.roundRect(bx, by, size, size, 6); else ctx.rect(bx, by, size, size);
             ctx.fillStyle = "rgb(18 22 40 / 82%)";
             ctx.fill();
-            ctx.strokeStyle = this.passives[name] >= PASSIVE_MAX ? "#ffd54f" : "rgb(255 202 40 / 60%)";
+            ctx.strokeStyle = this.held[name] ? "rgb(128 222 234 / 80%)" : this.passives[name] >= PASSIVE_MAX || this.growth >= GROWTH.max ? "#ffd54f" : "rgb(255 202 40 / 60%)";
             ctx.lineWidth = 1.5;
             ctx.stroke();
+            if (this.held[name]) {
+                // 지닌 물건: 도트 아이콘 (하늘색 테두리)
+                if (sheet) ctx.drawImage(sheet, this.setup.items.indexOf(name) * HELD_CELL, 0, HELD_CELL, HELD_CELL, bx, by, size, size);
+                return;
+            }
             ctx.font = "14px sans-serif";
             ctx.textAlign = "center";
             ctx.fillStyle = "#ffffff";
-            ctx.fillText(PASSIVE_ICONS[name], bx + size / 2, by + size / 2 + 1);
+            ctx.fillText(PASSIVE_ICONS[name] ?? "✨", bx + size / 2, by + size / 2 + 1);
             ctx.font = "bold 9px sans-serif";
             ctx.textAlign = "right";
-            this.outlinedText(`${this.passives[name]}`, bx + size - 2, by + size - 5, "#ffffff", 2.5);
+            this.outlinedText(name === "growth" ? `+${Math.round(this.growth * GROWTH.step * 100)}%` : `${this.passives[name]}`, bx + size - 2, by + size - 5, "#ffffff", 2.5);
         });
     }
 

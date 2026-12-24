@@ -270,6 +270,8 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
                 ["rivalNow"] = Utils.L.T("web.survival.hud.rivalNow"),
                 ["endless"] = Utils.L.T("web.survival.hud.endless"),
                 ["sturdy"] = Utils.L.T("web.survival.trait.sturdyUsed"),
+                ["sash"] = Utils.L.T("web.held.sashUsed"),
+                ["bossCall"] = Utils.L.T("web.survival.curse.bossCall"),
             })
         {
             Curse = Math.Clamp(pet.SurvivalCurse, 0, SurvivalRules.MAX_CURSE),

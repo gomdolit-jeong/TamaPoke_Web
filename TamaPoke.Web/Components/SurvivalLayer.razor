@@ -46,7 +46,7 @@
     }
     else if (_options is { } options)
     {
-        string heading = Loc.T(options.All(o => o.Kind == "union") ? "web.survival.union.choose" : options.All(o => o.Kind == "evolve") ? "web.survival.evolve.choose" : _banishMode ? "web.survival.tool.banishPick" : "web.survival.levelUp");
+        string heading = Loc.T(options.All(o => o.Kind == "union") ? "web.survival.union.choose" : options.All(o => o.Kind == "evolve") ? "web.survival.evolve.choose" : options.All(o => o.Kind == "item") ? "web.held.choose" : _banishMode ? "web.survival.tool.banishPick" : "web.survival.levelUp");
         <div class="survival-overlay" role="dialog" aria-label="@heading">
             <h2>@heading</h2>
             <div class="survival-cards @(_banishMode ? "is-banishing" : "")">
@@ -64,6 +64,13 @@
                     <button type="button" disabled="@(choice.Reroll == 0 || _banishMode)" @onclick="RerollAsync">🔄 @Loc.T("web.survival.tool.reroll") <small>@choice.Reroll</small></button>
                     <button type="button" disabled="@(choice.Skip == 0 || _banishMode)" @onclick="SkipAsync">⏭️ @Loc.T("web.survival.tool.skip") <small>@choice.Skip</small></button>
                     <button type="button" class="@(_banishMode ? "is-active" : "")" disabled="@(choice.Banish == 0)" @onclick="() => _banishMode = !_banishMode">🚫 @Loc.T(_banishMode ? "web.survival.tool.cancel" : "web.survival.tool.banish") <small>@choice.Banish</small></button>
+                </div>
+            }
+            else if (options.All(o => o.Kind == "item"))
+            {
+                @* 보스 상자의 지닌 물건: 받지 않으면 대신 레벨업을 한 번 더 *@
+                <div class="survival-tools">
+                    <button type="button" @onclick="SkipAsync">⬆️ @Loc.T("web.held.skip")</button>
                 </div>
             }
         </div>
@@ -113,16 +120,20 @@
                                     @* 기술 진화 조건: Lv.5 + 짝 강화, 그리고 상자 *@
                                     <span class="survival-weapon-kind">@string.Format(Loc.T("web.survival.status.evolveNeed"), $"{SurvivalRules.PassiveIcon(pair)} {Loc.T($"web.survival.passive.{pair}")}", SurvivalRules.EVOLVE_PAIR_LEVEL, SurvivalRules.EVOLVE_ELITE_FROM_MINUTES)</span>
                                 }
-                                <span class="survival-weapon-kind">@SurvivalRules.KindIcon(weapon.Kind) @Loc.T($"web.survival.kind.{weapon.Kind}") · @Loc.T($"web.survival.kind.{weapon.Kind}.desc")</span>
+                                <span class="survival-weapon-kind">@SurvivalRules.KindText(weapon) · @SurvivalRules.DescText(weapon, Math.Max(1, level) + (evolved ? SurvivalRules.EVOLVED_LEVEL_BONUS : 0) + (partnerSkill is null ? 0 : 1))</span>
                                 @if (partnerSkill is not null)
                                 {
-                                    <span class="survival-weapon-kind">@SurvivalRules.KindIcon(setup.Weapons[union].Kind) @Loc.T($"web.survival.kind.{setup.Weapons[union].Kind}") · @string.Format(Loc.T("web.survival.union.bonus"), SurvivalRules.UNION_POWER_PERCENT)</span>
+                                    <span class="survival-weapon-kind">@SurvivalRules.KindText(setup.Weapons[union]) · @string.Format(Loc.T("web.survival.union.bonus"), SurvivalRules.UNION_POWER_PERCENT)</span>
                                 }
                                 @{
                                     int damage = (i < state.WeaponDamage.Length ? state.WeaponDamage[i] : 0) + (union >= 0 && union < state.WeaponDamage.Length ? state.WeaponDamage[union] : 0);
                                     int kills = (i < state.WeaponKills.Length ? state.WeaponKills[i] : 0) + (union >= 0 && union < state.WeaponKills.Length ? state.WeaponKills[union] : 0);
                                 }
-                                <span class="survival-weapon-kind">@PowerText(weapon)@(level > 0 ? string.Format(Loc.T("web.survival.status.record"), damage.ToString("N0"), kills) : "")</span>
+                                @* 변화 기술은 위력이 없고, 데미지를 주는 것(독·화상)만 기록이 있습니다. *@
+                                @if (weapon.Status is null || damage > 0)
+                                {
+                                    <span class="survival-weapon-kind">@($"{PowerText(weapon)}{(level > 0 ? string.Format(Loc.T("web.survival.status.record"), damage.ToString("N0"), kills) : "")}".TrimStart(' ', '·'))</span>
+                                }
                             </li>
                         }
                     </ul>
@@ -134,6 +145,29 @@
                             @foreach (var passive in state.Passives.Where(p => p.Level > 0))
                             {
                                 <li><strong>@SurvivalRules.PassiveIcon(passive.Name) @Loc.T($"web.survival.passive.{passive.Name}") Lv.@passive.Level</strong> · @Loc.T($"web.survival.passive.{passive.Name}.desc")</li>
+                            }
+                        </ul>
+                    }
+
+                    @if (setup.Curse > 0)
+                    {
+                        @* 저주: 지금 걸려 있는 규칙 *@
+                        <h3>☠️ @Loc.T("web.survival.curse") @setup.Curse</h3>
+                        <ul class="survival-status-passives">
+                            @for (int rule = 1; rule <= setup.Curse; rule++)
+                            {
+                                <li>@Loc.T($"web.survival.curse.rule{rule}")</li>
+                            }
+                        </ul>
+                    }
+
+                    @if (state.Items.Length > 0)
+                    {
+                        <h3>@Loc.T("web.held.tag")</h3>
+                        <ul class="survival-status-passives">
+                            @foreach (string item in state.Items)
+                            {
+                                <li class="held-row"><span class="held-icon" style="@HeldItems.IconStyle(item)"></span><span><strong>@HeldItems.Name(item)</strong> · @HeldItems.Text(item, "survival")</span></li>
                             }
                         </ul>
                     }
@@ -169,6 +203,16 @@
                 {
                     <dt>☠️ @Loc.T("web.survival.curse")</dt><dd>@result.Curse</dd>
                 }
+                @if (result.Items.Length > 0)
+                {
+                    <dt>@Loc.T("web.held.tag")</dt>
+                    <dd>
+                        @foreach (string item in result.Items)
+                        {
+                            <span class="held-icon" style="@HeldItems.IconStyle(item)" title="@HeldItems.Name(item)" role="img" aria-label="@HeldItems.Name(item)"></span>
+                        }
+                    </dd>
+                }
             </dl>
             @if (_setup is { } resultSetup)
             {
@@ -202,7 +246,7 @@
                                     <span>@(row.Evolved ? "★" : "")@(skill?.Name ?? "?")@(row.Partner is null ? "" : $" + ★{row.Partner.Name}") <small>@(row.Partner is not null ? Loc.T("web.survival.unionTag") : row.Evolved ? Loc.T("web.survival.evolvedTag") : $"Lv.{row.Level}")</small></span>
                                 </td>
                                 <td>
-                                    @row.Damage.ToString("N0")
+                                    @(row.Weapon.Status is not null && row.Damage == 0 ? Loc.T("web.survival.support") : row.Damage.ToString("N0"))
                                     <span class="survival-share" style="width:@((row.Damage * 100 / total).ToString())%;background:@row.Weapon.Color"></span>
                                 </td>
                                 <td>@row.Kills</td>
@@ -378,7 +422,7 @@
         _state = json.Length > 0 ? JsonSerializer.Deserialize(json, SurvivalJsonContext.Default.SurvivalState) : null;
     }
 
-    private string PowerText(SurvivalWeapon weapon) =>
+    private string PowerText(SurvivalWeapon weapon) => weapon.Status is not null ? "" :
         string.Format(Loc.T("web.survival.status.power"), (int)Math.Round(weapon.Power))
         + (weapon.Slow ? Loc.T("web.survival.status.slow") : "")
         + (weapon.Extra > 0 ? string.Format(Loc.T("web.survival.status.extra"), weapon.Extra) : "");
@@ -468,8 +512,8 @@
                 <strong>@(skill?.Name ?? "?")</strong>
                 <span class="survival-card-level">@(option.Kind == "new" ? "NEW" : $"Lv.{option.Level}")</span>
             </span>
-            <span class="survival-card-tag">@SurvivalRules.KindIcon(weapon.Kind) @Loc.T($"web.survival.kind.{weapon.Kind}")</span>
-            <span class="survival-card-desc">@(option.Kind == "new" ? Loc.T($"web.survival.kind.{weapon.Kind}.desc") : Loc.T("web.survival.up"))</span>
+            <span class="survival-card-tag">@SurvivalRules.KindText(weapon)</span>
+            <span class="survival-card-desc">@(option.Kind == "new" ? SurvivalRules.DescText(weapon) : weapon.Status is null ? Loc.T("web.survival.up") : SurvivalRules.DescText(weapon, option.Level, option.Level - 1))</span>
         }
         else if (option.Kind == "union" && _setup is { } unionSetup && option.Index < unionSetup.Weapons.Count && option.Partner >= 0 && option.Partner < unionSetup.Weapons.Count)
         {
@@ -481,8 +525,8 @@
                 <strong>★@(Skills.GetSkill(a.SkillId)?.Name ?? "?") + ★@(Skills.GetSkill(b.SkillId)?.Name ?? "?")</strong>
                 <span class="survival-card-level">@Loc.T("web.survival.unionTag")</span>
             </span>
-            <span class="survival-card-tag">@SurvivalRules.KindIcon(a.Kind) @Loc.T($"web.survival.kind.{a.Kind}") + @SurvivalRules.KindIcon(b.Kind) @Loc.T($"web.survival.kind.{b.Kind}")</span>
-            <span class="survival-card-desc">@string.Format(Loc.T("web.survival.union.desc"), SurvivalRules.UNION_POWER_PERCENT)</span>
+            <span class="survival-card-tag">@SurvivalRules.KindText(a) + @SurvivalRules.KindText(b)</span>
+            <span class="survival-card-desc">@string.Format(Loc.T("web.survival.union.desc"), SurvivalRules.UNION_POWER_PERCENT)@(a.Status is null && b.Status is null ? "" : " " + Loc.T("web.survival.union.status"))</span>
         }
         else if (option.Kind == "evolve" && _setup is { } evolveSetup && option.Index < evolveSetup.Forms.Count)
         {
@@ -493,6 +537,15 @@
                 <span class="survival-card-level">@Loc.T("web.survival.evolve.card")</span>
             </span>
             <span class="survival-card-desc">@Loc.T("web.survival.evolve.desc")</span>
+        }
+        else if (option.Kind == "item")
+        {
+            <span class="survival-card-head">
+                <span class="survival-card-icon held-icon" style="@HeldItems.IconStyle(option.Name)"></span>
+                <strong>@HeldItems.Name(option.Name)</strong>
+                <span class="survival-card-level held-tag">@Loc.T("web.held.tag")</span>
+            </span>
+            <span class="survival-card-desc">@HeldItems.Text(option.Name, "survival")</span>
         }
         else if (option.Kind == "passive")
         {

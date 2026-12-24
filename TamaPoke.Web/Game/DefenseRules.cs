@@ -28,9 +28,29 @@ public sealed record DefenseEnemy(int SpeciesId, string Name, SurvivalSprite? Sp
 
 // Lines: 이번 판의 후보 포켓몬 (서로 다른 START_TOWERS종 처음 모습으로 시작, 그 뒤로는 보상 카드로 얻음)
 // MergeCount: 이만큼 모이면 진화, MaxRank: 합쳐서 오를 수 있는 단계 수, StarPower: 마지막 진화 뒤에 합치면 ★마다 데미지 배수
+// Level: 난이도, BaseHp: 그 난이도의 기지 체력
 public sealed record DefenseSetup(List<DefenseLine> Lines, List<DefenseEnemy> Enemies, List<DefenseEnemy> Bosses,
     int StartTowers, int MergeCount, int MaxRank, double StarPower, int[] BossWaves, int Waves, int BaseHp, bool Muted,
-    Dictionary<string, string> Texts);
+    Dictionary<string, string> Texts)
+{
+    public DefenseLevel Level { get; init; } = DefenseRules.Levels[DefenseRules.NORMAL];
+
+    // 보스 보상에서 나올 수 있는 지닌 물건 (아이콘 칸 순서)
+    public string[] Items { get; init; } = HeldItems.Ids;
+}
+
+// 난이도 하나. Hp·Count·Speed: 적 체력·적 수·적 속도 배수, BaseHp: 기지 체력
+// Adapt: 타입 적응 (6웨이브부터, 가장 많이 놓은 기술 타입 하나의 데미지가 이만큼 줄어듦. 0이면 없음)
+public sealed record DefenseLevel(double Hp, double Count, double Speed, int BaseHp, double Adapt = 0);
+
+// 게임 중 상태 (일시정지 화면): 지닌 물건과 켜져 있는 거래(남은 웨이브)
+public sealed record DefenseState
+{
+    public string[] Items { get; init; } = [];
+    public DefenseDeal[] Deals { get; init; } = [];
+}
+
+public sealed record DefenseDeal(string Id, int Left);
 
 // 보상 카드 하나 (defense.js → C#). Line: 후보 번호, Have: 같은 포켓몬 처음 모습을 이미 몇 마리 가졌는지
 // TypeCount·KindCount: 고르면 가진 포켓몬 중 같은 기술 타입·공격 모양 계열이 몇 종이 되는지 (시너지 미리보기)
@@ -44,19 +64,33 @@ public sealed record DefenseResult
     public int Kills { get; init; }
     public bool Cleared { get; init; }
     public int BaseHp { get; init; }    // 남은 기지 체력
+    public int BaseMax { get; init; }   // 기지 최대 체력 (지닌 물건·거래로 늘어남)
+    public string[] Items { get; init; } = []; // 지닌 물건 (고른 순서, HeldItems.Ids)
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(DefenseSetup))]
 [JsonSerializable(typeof(DefenseResult))]
+[JsonSerializable(typeof(DefenseState))]
 [JsonSerializable(typeof(List<DefenseOption>))]
+[JsonSerializable(typeof(string[]))]
 internal sealed partial class DefenseJsonContext : JsonSerializerContext;
 
 public static class DefenseRules
 {
     public const int WAVES = 25; // 20에서 늘림: 보스(메가스톤 보상) 기회를 한 번 더 (2026-12-17)
-    public const int BASE_HP = 20;
+    public const int MAX_WAVE = 100; // 끝없는 웨이브의 끝 (defense.js ENDLESS.last)
     public const int MIN_ENERGY = 20;
+
+    // 난이도: 쉬움·보통·어려움·매우 어려움 (이름은 lang의 web.defense.level.{번호}). 봇 클리어율 76·50·23·9%로 맞춤 (2026-12-24, docs/research.md)
+    public const int NORMAL = 1;
+    public static readonly DefenseLevel[] Levels =
+    [
+        new(0.9, 1, 1, 25),
+        new(1, 1, 1, 20),
+        new(1.05, 1.05, 1.05, 16, 0.25),
+        new(1.15, 1.1, 1.1, 12, 0.25),
+    ];
 
     // 판마다 후보 포켓몬 수. 적을수록 같은 포켓몬이 자주 나와 합치기 쉽습니다. (설계 문서 3장, 봇으로 다시 정할 값)
     public const int POOL_LINES = 6;
@@ -70,6 +104,9 @@ public static class DefenseRules
 
     // 보스 웨이브 (전설 포켓몬)
     public static readonly int[] BossWaves = [5, 10, 15, 20, 25];
+
+    // 위험한 거래 (보상과 위험의 수치는 defense.js의 DEALS, 문구는 lang의 web.defense.deal.*)
+    public static readonly string[] Deals = ["rush", "horde", "shell", "giant", "brink"];
 
     // 후보 풀: 잡은 종이 이보다 적으면 스타팅 포켓몬으로 채웁니다. 잡은 종은 기본 풀보다 이 배수만큼 잘 뽑힙니다.
     public const int MIN_POOL = 12;
@@ -143,10 +180,11 @@ public static class DefenseRules
 
     public static DefenseResult Clamp(DefenseResult result) => result with
     {
-        Wave = Math.Clamp(result.Wave, 0, WAVES),
+        Wave = Math.Clamp(result.Wave, 0, MAX_WAVE),
         Kills = Math.Clamp(result.Kills, 0, 100000),
         Cleared = result.Cleared && result.Wave >= WAVES,
-        BaseHp = Math.Clamp(result.BaseHp, 0, BASE_HP),
+        BaseMax = Math.Clamp(result.BaseMax, 1, 200),
+        BaseHp = Math.Clamp(result.BaseHp, 0, Math.Clamp(result.BaseMax, 1, 200)),
     };
 
     // 이번 판의 후보 풀: 잡은 종(첫 모습) + 모자라면 스타팅 포켓몬. (종, 내 도감인지)

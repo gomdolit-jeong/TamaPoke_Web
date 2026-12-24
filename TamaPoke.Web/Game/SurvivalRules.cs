@@ -17,8 +17,9 @@ public sealed record SurvivalForm(int SpeciesId, string Name, SurvivalSprite? Wa
 // SameType: 내 타입 기술인지, MovePower: 원래 기술 위력 (특성 효과 적응력·테크니션에 씀)
 // Fx: 기술 효과 그림 (js/survival-scenes.js, SurvivalRules.FxFor). 같은 모양이라도 기술마다 다르게 보입니다.
 // Crit: 원작 급소 랭크 (0 보통, 1 급소에 잘 맞는 기술, 3 이상 반드시 급소)
+// Status: 변화 기술이 하는 일 → 몫 (SurvivalRules.StatusOf, 공격 기술은 null)
 public sealed record SurvivalWeapon(int SkillId, string Kind, string Type, string Color, double Power, double Cooldown, int Extra, bool Slow, string Name,
-    bool SameType = false, int MovePower = 0, string Fx = "", int Crit = 0);
+    bool SameType = false, int MovePower = 0, string Fx = "", int Crit = 0, Dictionary<string, double>? Status = null);
 
 // 이번 판의 특성. Key는 서바이벌 효과(SurvivalRules.TraitOf), Ability는 원래 특성, Type은 효과가 걸리는 타입(소문자, 없으면 "")
 public sealed record SurvivalTrait(string Key, string Ability, string Name, string Type);
@@ -39,7 +40,13 @@ public sealed record SurvivalSetup(List<SurvivalForm> Forms, List<SurvivalWeapon
     // 이번 판의 특성 (없으면 null)
     public SurvivalTrait? Trait { get; init; }
 
-    // 저주 단계 (0~SurvivalRules.MAX_CURSE): 적이 강해지고 많아지는 대신 경험치를 더 받습니다.
+    // 보스 상자에서 나올 수 있는 지닌 물건 (아이콘 칸 순서)
+    public string[] Items { get; init; } = HeldItems.Ids;
+
+    // 변화 기술 효과의 크기 (survival.js가 그대로 씀)
+    public Dictionary<string, double[][]> StatusValues { get; init; } = SurvivalRules.STATUS_VALUES;
+
+    // 저주 단계 (0~SurvivalRules.MAX_CURSE): 적이 강해지고 많아지는 대신 경험치를 더 받습니다. 단계마다 규칙도 하나씩 더해집니다. (survival.js CURSE_RULES)
     public int Curse { get; init; }
 
     // 저주 1단계마다 늘어나는 정도 (survival.js가 그대로 씀)
@@ -71,6 +78,7 @@ public sealed record SurvivalResult
 
     public int BestCombo { get; init; } // 가장 길게 이어 간 연속 처치 (결과 화면에만 보임)
     public int Curse { get; init; }     // 이 판의 저주 단계
+    public string[] Items { get; init; } = []; // 지닌 물건 (고른 순서, HeldItems.Ids)
 }
 
 // 일시정지 화면에 보여 줄 지금 상태. Power~Pickup은 처음 대비 % (받는 데미지와 재사용 시간은 낮을수록 좋음)
@@ -97,9 +105,10 @@ public sealed record SurvivalState
     public int Guard { get; init; }
     public int Cooldown { get; init; }
     public int Pickup { get; init; }
+    public string[] Items { get; init; } = []; // 지닌 물건 (고른 순서)
 }
 
-// 레벨업 때 고를 수 있는 것: new(새 기술), up(기술 강화), passive(능력 강화), heal(회복)
+// 고를 수 있는 것: new(새 기술), up(기술 강화), passive(능력 강화), heal(회복), 상자에서 union(기술 합체)·item(지닌 물건), evolve(진화)
 public sealed record SurvivalOption
 {
     public string Id { get; init; } = "";
@@ -169,13 +178,15 @@ public static class SurvivalRules
     public const int MAX_KILLS = SCORE_TIME_UNIT - 1; // 점수 식(시간 × 100000 + KO)이 겹치지 않도록
 
     // 저주: 시작 전에 0~MAX_CURSE단계를 고릅니다. 1단계마다 적 체력·수·공격·속도가 늘고, 경험치도 더 받습니다.
+    // 그리고 단계마다 새 규칙이 하나씩 더해집니다. (survival.js의 CURSE_RULES, 설명은 web.survival.curse.rule1~5)
     public const int MAX_CURSE = 5;
-    // 체력·수는 저주를 걸어도 순위 점수(버틴 시간 × (5 + 저주))가 저주 0과 비슷하게 맞춘 값 (예전 0.20·0.12는 저주를 걸수록 점수가 낮았음, docs/research.md)
-    public const double CURSE_HP = 0.12;
+    // 봇의 10분 클리어율을 저주 0·1·3·5단계에서 88·80·54·33%로 맞춘 값 (2026-12-24, 지닌 물건·다 올린 뒤의 성장까지 넣고 잼, docs/research.md)
+    // 경험치를 많이 주면 레벨과 위력이 빨리 올라 저주 5가 3만큼 쉬워집니다. (단계마다 0.10일 때 3단계 73%, 5단계 65%)
+    public const double CURSE_HP = 0.15;
     public const double CURSE_SPAWN = 0.08;
-    public const double CURSE_DAMAGE = 0.10;
+    public const double CURSE_DAMAGE = 0.12;
     public const double CURSE_SPEED = 0.03;
-    public const double CURSE_EXP = 0.10;
+    public const double CURSE_EXP = 0.05;
     public const int MIN_ENERGY = 20;
     public const int DEFAULT_SKILL_ID = 33; // 기술이 하나도 없으면 몸통박치기
 
@@ -198,7 +209,8 @@ public static class SurvivalRules
 
     // 주간 순위 점수: 저주 1단계마다 버틴 시간을 20% 더 쳐줍니다. (저주 0은 버틴 시간 그대로, 저주 5는 2배)
     // 저주를 올리면 더 빨리 쓰러지므로, 시간만 비교하면 높은 난이도가 순위에서 손해만 봤습니다.
-    // 봇으로 무한 모드까지 버틴 시간(중간값)이 저주 0: 13:40, 1: 10:52, 3: 8:45, 5: 8:08이라 저주 1~3은 저주 0과 비슷하고 5는 조금 유리합니다.
+    // 봇으로 무한 모드까지 돌리면(2026-12-24, 시간 × (5 + 저주)) 평균 점수는 저주 0·3·5가 4417·4062·3824로 저주를 걸수록 조금 낮고,
+    // 잘 풀린 판(위쪽 25%)은 5025·5880·5890으로 조금 높습니다. 순위는 그 주의 가장 좋은 기록으로 겨루므로 어느 쪽도 크게 유리하지 않습니다.
     // 버틴 초 × (5 + 저주) × 100000 + KO로 저장합니다. (Firestore 규칙도 같은 식으로 확인합니다)
     public const int RANK_CURSE_BASE = 5;
 
@@ -306,6 +318,7 @@ public static class SurvivalRules
     // (survival.js TUNE.evolvePairLevel, TUNE.evolveEliteFrom과 같게)
     public const int EVOLVE_PAIR_LEVEL = 2;
     public const int EVOLVE_ELITE_FROM_MINUTES = 6;
+    public const int EVOLVED_LEVEL_BONUS = 1; // 진화한 기술은 이만큼 더 높은 레벨로 셈 (survival.js TUNE.evolvedLevelBonus와 같게)
     public static string EvolvePair(string kind) => kind switch
     {
         "bolt" => "haste",
@@ -327,6 +340,74 @@ public static class SurvivalRules
     public const int SPARE_MOVES = 3;
     public const int UNION_POWER_PERCENT = 20;
     public static readonly string[] AREA_KINDS = ["spray", "nova", "slash", "chain"];
+
+    // --- 변화 기술: 이름값대로 하는 일이 다릅니다. ---
+    // 나에게(배운 동안 늘): atk 모든 기술의 위력 / speed 이동 속도, 재사용 시간 / def 받는 데미지
+    // 가까운 적에게(오라 범위): open 받는 데미지 / dull 공격 / slow 이동 속도 / poison 쌓이는 독 / para 느려지고 가끔 멈춤 / burn 화상, 공격 / sleep 가끔 모두 재움
+    // 값: [Lv.1, 레벨마다 더해지는 양]. survival.js(setup.statusValues)와 설명(web.survival.effect.*의 {0}, {1})이 같은 숫자를 씁니다. 재우기만 초, 나머지는 비율.
+    public static readonly Dictionary<string, double[][]> STATUS_VALUES = new()
+    {
+        ["atk"] = [[0.20, 0.07]],
+        ["speed"] = [[0.10, 0.03], [0.09, 0.03]],
+        ["def"] = [[0.16, 0.05]],
+        ["open"] = [[0.30, 0.10]],
+        ["dull"] = [[0.25, 0.05]],
+        ["slow"] = [[0.30, 0.03]],
+        ["poison"] = [[0.045, 0.015]],
+        ["para"] = [[0.30, 0.03]],
+        ["burn"] = [[0.03, 0.01], [0.15, 0.04]],
+        ["sleep"] = [[1.5, 0.3]],
+    };
+
+    // 원작 효과에서: 상태이상이면 그 상태이상, 능력치 변화면 오르내리는 능력치마다 나눕니다. (몫의 합 1. 예: 용의춤 → 위력 0.5, 속도 0.5)
+    // 나에게 손해인 변화(껍질깨기의 방어 내리기 등)는 세지 않습니다. 아무것도 없으면 null (예전 오라처럼 데미지를 주고 느리게 함)
+    public static Dictionary<string, double>? StatusOf(SkillInfo skill)
+    {
+        if (skill.Category != SkillCategory.Status) return null;
+        string? ailment = skill.Ailment switch
+        {
+            SkillAilment.Poison or SkillAilment.BadPoison => "poison",
+            SkillAilment.Paralysis or SkillAilment.Freeze => "para",
+            SkillAilment.Burn => "burn",
+            SkillAilment.Sleep => "sleep",
+            _ => null,
+        };
+        if (ailment is not null) return new() { [ailment] = 1 };
+
+        var parts = new Dictionary<string, double>();
+        foreach (var change in skill.StatChanges ?? [])
+        {
+            bool up = change.Change > 0;
+            if (!up && skill.StatTarget == StatTarget.User) continue;
+            string part = change.Stat switch
+            {
+                BattleStat.Attack or BattleStat.SpAttack => up ? "atk" : "dull",
+                BattleStat.Accuracy => up ? "atk" : "dull",
+                BattleStat.Speed => up ? "speed" : "slow",
+                _ => up ? "def" : "open",
+            };
+            // 공격·특수공격·명중률처럼 같은 몫으로 가는 능력치는 함께 올라도 한 번만 셉니다.
+            parts[part] = Math.Max(parts.GetValueOrDefault(part), Math.Abs(change.Change));
+        }
+        double total = parts.Values.Sum();
+        return total > 0 ? parts.ToDictionary(p => p.Key, p => p.Value / total) : null;
+    }
+
+    // 화면에 보일 기술 종류: 변화 기술은 "변화 기술", 나머지는 공격 모양
+    public static string KindText(SurvivalWeapon weapon) =>
+        $"{KindIcon(weapon.Kind)} {Utils.L.T(weapon.Status is null ? $"web.survival.kind.{weapon.Kind}" : "web.survival.kind.status")}";
+
+    // 기술 설명 한 줄. 변화 기술은 그 레벨의 숫자까지 보여 주고, before가 있으면 "16 → 22"처럼 전 레벨과 견줍니다.
+    public static string DescText(SurvivalWeapon weapon, int level = 1, int before = 0)
+    {
+        if (weapon.Status is not { } status) return Utils.L.T($"web.survival.kind.{weapon.Kind}.desc");
+        return string.Join(" · ", status.Select(part =>
+        {
+            string Num(double[] value, int lv) => (part.Value * (value[0] + value[1] * (lv - 1)) * (part.Key == "sleep" ? 1 : 100)).ToString("0.#");
+            object[] numbers = STATUS_VALUES[part.Key].Select(v => (object)(before > 0 ? $"{Num(v, before)} → {Num(v, level)}" : Num(v, level))).ToArray();
+            return Utils.L.F($"web.survival.effect.{part.Key}", numbers);
+        }));
+    }
 
     // 공격 모양: 변화 기술은 오라, 그 밖에는 영어 이름(빔·펀치·지진 등)을 먼저 보고, 없으면 타입으로 정합니다.
     // 같은 타입 기술(거품광선과 파도타기 등)이 같은 효과로 겹쳐 보이지 않게 합니다.
@@ -441,7 +522,7 @@ public static class SurvivalRules
     static string AuraFx(SkillInfo skill, Func<string, bool> has)
     {
         PokemonType type = skill.Type;
-        var self = skill.StatTarget == StatTarget.User ? skill.StatChanges ?? [] : [];
+        var raised = (skill.StatChanges ?? []).Where(c => c.Change > 0).ToList();
         bool lowers = skill.StatTarget == StatTarget.Opponent && skill.StatChanges is { Count: > 0 };
         if (has("Recover|Roost|Synthesis|Moonlight|Morning Sun|Wish|Rest|Slack Off|Soft-Boiled|Milk Drink|Heal|Shore Up|Life Dew|Healing|Aqua Ring|Ingrain")) return "a_heal";
         if (has("Protect|Detect|Screen|Reflect|Veil|Guard|Shield|Barrier|Endure|Substitute")) return "a_field";
@@ -457,9 +538,9 @@ public static class SurvivalRules
             case SkillAilment.Poison or SkillAilment.BadPoison: return "a_puddle";
             case SkillAilment.Freeze: return "a_whirl";
         }
-        if (self.Any(c => c.Change > 0 && c.Stat is BattleStat.Speed or BattleStat.Evasion)) return "st_haste";
-        if (self.Any(c => c.Change > 0 && c.Stat is BattleStat.Attack or BattleStat.SpAttack)) return "st_rage";
-        if (self.Any(c => c.Change > 0 && c.Stat is BattleStat.Defense or BattleStat.SpDefense)) return "a_shield";
+        if (raised.Any(c => c.Stat is BattleStat.Speed)) return "st_haste";
+        if (raised.Any(c => c.Stat is BattleStat.Attack or BattleStat.SpAttack)) return "st_rage";
+        if (raised.Count > 0) return "a_shield"; // 방어·특수방어, 회피율
         if (lowers) return "a_hex";
         if (has("Sunny|Sun|Light|Wish|Moon|Morning")) return "a_sun";
         if (has("Rain|Water|Aqua|Hail|Snow|Haze|Mist")) return "a_whirl";
@@ -526,7 +607,7 @@ public static class SurvivalRules
         bool slow = skill.Type == PokemonType.Ice || skill.Ailment is SkillAilment.Paralysis or SkillAilment.Freeze or SkillAilment.Sleep;
         return new SurvivalWeapon(skill.Id, kind, skill.Type.ToString().ToLowerInvariant(), ColorFor(skill.Type), power, cooldown, extra, slow, skill.Name,
             sameType, skill.Category == SkillCategory.Status ? 0 : skill.Power, SurvivalFxFor(skill, kind),
-            skill.Category == SkillCategory.Status ? 0 : Math.Clamp(skill.CritRate, 0, 3));
+            skill.Category == SkillCategory.Status ? 0 : Math.Clamp(skill.CritRate, 0, 3), StatusOf(skill));
     }
 
     // 다른 사람이 올린 값은 믿지 않고 게임 안의 범위로 맞춥니다.
