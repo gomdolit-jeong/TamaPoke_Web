@@ -37,6 +37,9 @@ public static class PokemonAnim
     public const int FAINT = 33;
     public const int HITGROUND = 34;
 
+    // 그림에는 없는 번호: 이미 쓰러져 있는 모습 (이긴 뒤 포획 화면). 기절 그림의 마지막 장면, 기절 그림이 없으면 잠든 모습입니다.
+    public const int FAINTED = 100;
+
     // 스프라이트 시트의 방향 줄: 0 아래(정면), 6 왼쪽
     public const int ROW_FRONT = 0;
     public const int ROW_LEFT = 6;
@@ -60,6 +63,7 @@ public static class PokemonAnim
     public static int Resolve(Func<int, bool> has, int action, bool continuous = false)
     {
         if (continuous && ContinuousStateMotions.Contains(action) && !has(action)) return IDLE;
+        if (action == FAINTED) action = has(FAINT) ? FAINT : SLEEP;
         while (!has(action) && Fallbacks.TryGetValue(action, out int next)) action = next;
         return has(action) ? action : IDLE;
     }

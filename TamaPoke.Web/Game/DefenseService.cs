@@ -40,6 +40,13 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
                 ["clear"] = Utils.L.T("web.defense.waveClear"),
                 ["next"] = Utils.L.T("web.defense.next"),
                 ["mega"] = Utils.L.T("web.defense.mega.banner"),
+                // 포켓몬 설명 상자 (defense.js drawInfo)
+                ["range"] = Utils.L.T("web.defense.range"),
+                ["ail.burn"] = Utils.L.T("ailment.name.burn"),
+                ["ail.poison"] = Utils.L.T("ailment.name.poison"),
+                ["ail.paralysis"] = Utils.L.T("ailment.name.paralysis"),
+                ["ail.freeze"] = Utils.L.T("ailment.name.freeze"),
+                ["ail.sleep"] = Utils.L.T("ailment.name.sleep"),
             }
             // 시너지 표시: 기술 타입 이름, 공격 모양 이름과 효과
             .Concat(lines.Select(l => l.Weapon.Type).Distinct().Select(t => KeyValuePair.Create($"type.{t}", Utils.L.T($"web.type.{t}"))))
@@ -47,6 +54,7 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
             {
                 KeyValuePair.Create($"kind.{k}", $"{SurvivalRules.KindIcon(k)} {Utils.L.T($"web.survival.kind.{k}")}"),
                 KeyValuePair.Create($"syn.{k}", Utils.L.T($"web.defense.syn.{k}")),
+                KeyValuePair.Create($"desc.{k}", Utils.L.T($"web.defense.kind.{k}")),
             }))
             .ToDictionary(p => p.Key, p => p.Value));
     }

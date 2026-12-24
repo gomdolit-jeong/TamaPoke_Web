@@ -845,7 +845,7 @@
   "web.defense.guide.place.title": "배치",
   "web.defense.guide.place": "대기석의 포켓몬을 빈 칸으로 끌어다 놓아요. (누른 뒤 빈 칸을 눌러도 돼요) 놓기 전에 사거리가 원으로 보여요. 웨이브 사이에는 자리를 바꾸거나 대기석으로 되돌릴 수 있어요.",
   "web.defense.guide.wave.title": "웨이브",
-  "web.defense.guide.wave": "준비 시간이 끝나면 다음 웨이브가 저절로 시작해요. 25웨이브를 모두 막으면 클리어! 웨이브를 넘길 때마다 모든 포켓몬이 조금씩 강해지고, 동료 카드 3장 중 1장을 골라요.",
+  "web.defense.guide.wave": "적은 몬스터볼에서 나와 보라색 포탈로 가요. 포탈에 닿으면 기지 체력이 깎여요. 준비 시간이 끝나면 다음 웨이브가 저절로 시작해요. 25웨이브를 모두 막으면 클리어! 웨이브를 넘길 때마다 모든 포켓몬이 조금씩 강해지고, 동료 카드 3장 중 1장을 골라요.",
   "web.defense.guide.merge.title": "합체 진화",
   "web.defense.guide.merge": "같은 포켓몬이 같은 단계로 3마리 모이면 하나로 합쳐 진화해요. 마지막 진화 뒤에는 ★가 붙어 더 세져요.",
   "web.defense.guide.synergy.title": "시너지",

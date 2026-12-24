@@ -845,7 +845,7 @@
   "web.defense.guide.place.title": "Placing",
   "web.defense.guide.place": "Drag a Pokémon from the bench onto an empty spot (or tap it, then a spot). Its range shows as a circle before you drop it. Between waves you can swap spots or send it back to the bench.",
   "web.defense.guide.wave.title": "Waves",
-  "web.defense.guide.wave": "When the prep timer runs out, the next wave starts on its own. Hold off all 25 waves to clear! After each wave everyone gets a bit stronger, and you pick 1 of 3 ally cards.",
+  "web.defense.guide.wave": "Enemies come out of the Poké Ball and head for the purple portal. Each one that reaches it costs base HP. When the prep timer runs out, the next wave starts on its own. Hold off all 25 waves to clear! After each wave everyone gets a bit stronger, and you pick 1 of 3 ally cards.",
   "web.defense.guide.merge.title": "Merge evolution",
   "web.defense.guide.merge": "3 of the same Pokémon at the same stage merge into one and evolve. After the final stage they gain ★ and get stronger.",
   "web.defense.guide.synergy.title": "Synergy",

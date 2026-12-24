@@ -4,18 +4,69 @@
 // 웨이브를 넘기면 포켓몬 카드 3장 중 1장을 고르고(C#이 카드를 보여 줌), 같은 포켓몬이 같은 단계로 3마리 모이면 하나로 합쳐 진화합니다.
 // 좌표: 게임 안에서는 칸 단위(1 = 한 칸)로 계산하고, 그릴 때만 화면 픽셀로 바꿉니다.
 
-import { PFX, rampHex, rampOf, fxOf, HIT_FX, HIT_SIZE, CAST_FX, PFX_CUT, PFX_TALL, SLASH_TURN, SLASH_FLAT, ROUND_BOLT, LIVE_FX_BUDGET_MS } from "./survival.js";
-
 // --- 맵 (가로 16칸 × 세로 9칸 기준. 세로 화면에서는 x와 y를 바꿔 9 × 16으로 씁니다) ---
 const MAP_COLS = 16, MAP_ROWS = 9;
 // 길 모양: 꺾이는 칸 목록 (칸 번호, 그릴 때는 칸 가운데). 첫 칸은 맵 밖(들어오는 곳), 마지막 칸이 기지입니다.
 // 판마다 하나를 무작위로 고릅니다. 길이는 모두 34~38칸 안팎으로 맞추고, 나란한 길 사이에는 풀밭을 2칸 이상 둡니다.
+// 맵 하나 = 갈래(lane) 목록. 갈래 하나는 입구부터 출구까지의 꺾은선이고, 적은 갈래를 번갈아 걷습니다.
 const PATHS = [
-    [[-1, 1], [11, 1], [11, 4], [4, 4], [4, 7], [15, 7]],                    // S자 (36칸)
-    [[2, -1], [2, 7], [13, 7], [13, 1], [6, 1], [6, 4], [9, 4]],              // 위에서 내려와 한 바퀴, 가운데 기지 (38칸, 34칸일 때 다른 길보다 많이 어려워 늘림)
-    [[-1, 1], [12, 1], [12, 7], [3, 7], [3, 4], [8, 4]],                      // 소용돌이 (36칸)
-    [[1, -1], [1, 7], [5, 7], [5, 1], [9, 1], [9, 7], [13, 7], [13, 1]],      // 세로 지그재그 (38칸)
-    [[16, 7], [10, 7], [10, 4], [14, 4], [14, 1], [2, 1], [2, 6], [6, 6]],    // 오른쪽에서 들어와 왼쪽 기지 (37칸)
+    [[[-1, 1], [11, 1], [11, 4], [4, 4], [4, 7], [15, 7]]],                    // S자 (36칸)
+    [[[2, -1], [2, 7], [13, 7], [13, 1], [6, 1], [6, 4], [9, 4]]],              // 위에서 내려와 한 바퀴, 가운데 기지 (38칸, 34칸일 때 다른 길보다 많이 어려워 늘림)
+    [[[-1, 1], [12, 1], [12, 7], [3, 7], [3, 4], [8, 4]]],                      // 소용돌이 (36칸)
+    [[[1, -1], [1, 7], [5, 7], [5, 1], [9, 1], [9, 7], [13, 7], [13, 1]]],      // 세로 지그재그 (38칸)
+    [[[16, 7], [10, 7], [10, 4], [14, 4], [14, 1], [2, 1], [2, 6], [6, 6]]],    // 오른쪽에서 들어와 왼쪽 기지 (37칸)
+    // ↓ 여러 갈래 맵 (2026-12-18, 타워 디펜스 맵 유형 조사: docs/research.md). order: 적이 갈래를 고르는 차례 (없으면 번갈아)
+    [[[-1, 1], [13, 1], [13, 4], [9, 4], [9, 7], [2, 7], [2, 4], [5, 4]],        // 갈림길: 오른쪽에서 두 갈래로 갈라졌다 다시 합쳐짐 (37칸)
+     [[-1, 1], [13, 1], [13, 7], [9, 7], [2, 7], [2, 4], [5, 4]]],
+    [[[-1, 1], [6, 1], [6, 4], [10, 4], [10, 1], [13, 1], [13, 7], [15, 7]],     // 두 입구 협곡: 입구 2개가 가운데서 합쳐짐 (27칸)
+     [[-1, 7], [6, 7], [6, 4], [10, 4], [10, 1], [13, 1], [13, 7], [15, 7]]],
+    { lanes: [[[-1, 1], [2, 1], [2, 7], [15, 7]],                                 // 지름길과 산길: 5마리 중 1마리만 지름길 (22칸 / 36칸)
+              [[-1, 1], [2, 1], [13, 1], [13, 4], [6, 4], [6, 7], [15, 7]]],
+      order: [1, 1, 1, 1, 0] },
+    [[[-1, 1], [13, 1], [13, 4], [8, 4], [2, 4], [2, 7], [5, 7]],                // 두 출구: 가운데서 갈라져 서로 다른 포탈로 (34칸 / 31칸)
+     [[-1, 1], [13, 1], [13, 4], [8, 4], [8, 7], [14, 7]]],
+    [[[-1, 4], [3, 4], [3, 7], [12, 7], [12, 1], [3, 1], [3, 4], [5, 4]]],       // 순환로: 섬을 한 바퀴 돌아 입구 길을 가로질러 가운데로 (36칸)
+    // ↓ 자동 생성 맵 40개 (tools/make_defense_maps.mjs 150 7 로 만든 후보 중, 봇 40판 클리어율 40~75%에서 55%에 가까운 것을 종류별로 고름. 2026-12-18)
+    [[[-1, 0], [5, 0], [5, 7], [9, 7], [9, 4], [15, 4], [15, 0], [9, 0]]], // 한 길 35칸, 봇 55%
+    [[[8, 9], [8, 7], [5, 7], [5, 4], [2, 4], [2, 0], [8, 0], [8, 4], [11, 4], [11, 7], [14, 7]]], // 한 길 33칸, 봇 55%
+    [[[12, -1], [12, 1], [5, 1], [5, 4], [12, 4], [12, 7], [1, 7], [1, 4]]], // 한 길 35칸, 봇 55%
+    [[[16, 4], [12, 4], [12, 7], [5, 7], [5, 4], [8, 4], [8, 1], [1, 1], [1, 7]]], // 한 길 35칸, 봇 55%
+    [[[16, 4], [15, 4], [15, 7], [8, 7], [8, 4], [12, 4], [12, 1], [1, 1], [1, 4]]], // 한 길 34칸, 봇 55%
+    [[[16, 1], [12, 1], [12, 8], [8, 8], [8, 1], [5, 1], [5, 4], [1, 4], [1, 1]]], // 한 길 34칸, 봇 55%
+    [[[15, -1], [15, 4], [12, 4], [12, 1], [9, 1], [9, 8], [0, 8], [0, 4]]], // 한 길 33칸, 봇 55%
+    [[[8, -1], [8, 0], [2, 0], [2, 4], [8, 4], [8, 8], [11, 8], [11, 0], [14, 0]]], // 한 길 34칸, 봇 55%
+    [[[8, 9], [8, 7], [4, 7], [4, 0], [14, 0], [14, 4], [11, 4], [11, 7], [14, 7]]], // 한 길 35칸, 봇 57%
+    [[[-1, 1], [2, 1], [2, 8], [5, 8], [5, 4], [8, 4], [8, 8], [14, 8], [14, 4]]], // 한 길 33칸, 봇 57%
+    [[[8, 9], [8, 7], [1, 7], [1, 1], [5, 1], [5, 4], [8, 4], [8, 1], [12, 1], [12, 4]]], // 한 길 34칸, 봇 57%
+    [[[5, -1], [5, 0], [15, 0], [15, 8], [12, 8], [12, 4], [8, 4], [8, 8]]], // 한 길 33칸, 봇 57%
+    [[[-1, 8], [3, 8], [3, 0], [10, 0], [10, 4], [13, 4], [13, 8], [7, 8]]], // 한 길 35칸, 봇 57%
+    [[[16, 0], [7, 0], [7, 4], [13, 4], [13, 8], [1, 8]]], // 한 길 34칸, 봇 57%
+    [[[-1, 4], [4, 4], [4, 0], [10, 0], [10, 4], [7, 4], [7, 8], [13, 8], [13, 4]], [[-1, 4], [1, 4], [1, 0], [10, 0], [10, 4], [7, 4], [7, 8], [13, 8], [13, 4]]], // 갈림길 35/35칸, 봇 55%
+    [[[16, 8], [15, 8], [15, 4], [12, 4], [12, 8], [9, 8], [9, 4], [6, 4], [6, 8], [0, 8], [0, 4]], [[16, 8], [15, 8], [15, 4], [12, 4], [12, 8], [9, 8], [9, 1], [0, 1], [0, 4]]], // 갈림길 35/33칸, 봇 57%
+    [[[5, 9], [5, 7], [2, 7], [2, 0], [5, 0], [5, 4], [8, 4], [8, 7], [14, 7], [14, 4]], [[5, 9], [5, 7], [2, 7], [2, 0], [5, 0], [5, 4], [8, 4], [8, 7], [11, 7], [11, 4], [14, 4]]], // 갈림길 33/33칸, 봇 57%
+    [[[-1, 0], [2, 0], [2, 8], [5, 8], [5, 0], [9, 0], [9, 4], [15, 4]], [[-1, 0], [2, 0], [2, 8], [5, 8], [5, 0], [12, 0], [12, 4], [15, 4]]], // 갈림길 35/35칸, 봇 53%
+    [[[16, 1], [10, 1], [10, 4], [13, 4], [13, 8], [7, 8], [7, 4], [4, 4], [4, 1], [1, 1]], [[16, 1], [10, 1], [10, 4], [13, 4], [13, 8], [7, 8], [7, 4], [1, 4], [1, 1]]], // 갈림길 34/34칸, 봇 53%
+    [[[-1, 0], [5, 0], [5, 4], [2, 4], [2, 8], [11, 8], [11, 4], [8, 4], [8, 0]], [[-1, 0], [5, 0], [5, 4], [2, 4], [2, 8], [11, 8], [11, 0], [8, 0]]], // 갈림길 36/36칸, 봇 53%
+    [[[-1, 4], [2, 4], [2, 8], [5, 8], [5, 4], [11, 4], [11, 0], [14, 0], [14, 8]], [[-1, 4], [2, 4], [2, 8], [11, 8], [11, 0], [14, 0], [14, 8]]], // 갈림길 34/34칸, 봇 60%
+    [[[16, 7], [12, 7], [12, 4], [15, 4], [15, 0], [2, 0], [2, 7]], [[16, 7], [12, 7], [12, 4], [15, 4], [15, 0], [9, 0], [9, 7], [2, 7]]], // 갈림길 33/33칸, 봇 60%
+    [[[12, -1], [12, 4], [15, 4], [15, 8], [9, 8], [9, 4], [6, 4], [6, 0], [0, 0]], [[12, -1], [12, 4], [15, 4], [15, 8], [9, 8], [9, 4], [3, 4], [3, 0], [0, 0]]], // 갈림길 34/34칸, 봇 60%
+    [[[15, -1], [15, 7], [12, 7], [12, 4], [2, 4], [2, 0], [9, 0]], [[15, -1], [15, 7], [9, 7], [9, 4], [2, 4], [2, 0], [9, 0]]], // 갈림길 34/34칸, 봇 50%
+    [[[-1, 7], [12, 7], [12, 1], [5, 1], [5, 4], [2, 4], [2, 1]], [[16, 1], [15, 1], [15, 7], [12, 7], [12, 1], [5, 1], [5, 4], [2, 4], [2, 1]]], // 입구 2개 34/31칸, 봇 55%
+    [[[2, -1], [2, 0], [5, 0], [5, 4], [8, 4], [8, 7], [14, 7], [14, 0], [11, 0], [11, 4]], [[2, 9], [2, 7], [5, 7], [5, 4], [8, 4], [8, 7], [14, 7], [14, 0], [11, 0], [11, 4]]], // 입구 2개 33/33칸, 봇 57%
+    [[[15, -1], [15, 7], [3, 7], [3, 4], [0, 4], [0, 0], [6, 0]], [[12, -1], [12, 7], [3, 7], [3, 4], [0, 4], [0, 0], [6, 0]]], // 입구 2개 35/32칸, 봇 57%
+    [[[7, -1], [7, 4], [13, 4], [13, 7], [4, 7], [4, 0], [1, 0], [1, 4]], [[10, -1], [10, 0], [13, 0], [13, 7], [4, 7], [4, 0], [1, 0], [1, 4]]], // 입구 2개 36/33칸, 봇 53%
+    [[[1, -1], [1, 1], [7, 1], [7, 4], [13, 4], [13, 7], [1, 7], [1, 4]], [[13, -1], [13, 1], [7, 1], [7, 4], [13, 4], [13, 7], [1, 7], [1, 4]]], // 입구 2개 34/34칸, 봇 53%
+    [[[14, -1], [14, 0], [8, 0], [8, 4], [5, 4], [5, 0], [2, 0], [2, 7], [8, 7]], [[16, 7], [14, 7], [14, 4], [5, 4], [5, 0], [2, 0], [2, 7], [8, 7]]], // 입구 2개 33/33칸, 봇 60%
+    [[[16, 0], [8, 0], [8, 4], [12, 4], [12, 8], [1, 8], [1, 4]], [[-1, 0], [8, 0], [8, 4], [12, 4], [12, 8], [1, 8], [1, 4]]], // 입구 2개 34/35칸, 봇 60%
+    [[[14, 9], [14, 4], [11, 4], [11, 8], [8, 8], [8, 4], [2, 4], [2, 0], [8, 0]], [[14, 9], [14, 4], [11, 4], [11, 8], [8, 8], [8, 4], [2, 4], [2, 8], [5, 8]]], // 출구 2개 34/31칸, 봇 55%
+    [[[9, -1], [9, 0], [15, 0], [15, 8], [12, 8], [12, 4], [9, 4], [9, 8], [2, 8]], [[9, -1], [9, 0], [15, 0], [15, 8], [12, 8], [12, 4], [9, 4], [9, 8], [5, 8], [5, 4]]], // 출구 2개 35/36칸, 봇 55%
+    [[[9, 9], [9, 8], [15, 8], [15, 1], [12, 1], [12, 4], [9, 4], [9, 1], [2, 1], [2, 4]], [[9, 9], [9, 8], [15, 8], [15, 1], [12, 1], [12, 4], [5, 4], [5, 8], [2, 8]]], // 출구 2개 35/33칸, 봇 57%
+    [[[16, 0], [11, 0], [11, 4], [14, 4], [14, 7], [4, 7], [4, 4], [8, 4], [8, 0]], [[16, 0], [11, 0], [11, 4], [14, 4], [14, 7], [4, 7], [4, 0]]], // 출구 2개 35/31칸, 봇 57%
+    [[[16, 1], [15, 1], [15, 4], [12, 4], [12, 8], [1, 8], [1, 4], [8, 4], [8, 1]], [[16, 1], [15, 1], [15, 4], [12, 4], [12, 8], [1, 8], [1, 4], [5, 4], [5, 1]]], // 출구 2개 35/32칸, 봇 53%
+    [[[8, 9], [8, 7], [2, 7], [2, 0], [5, 0], [5, 4], [11, 4], [11, 7], [14, 7]], [[8, 9], [8, 7], [2, 7], [2, 0], [5, 0], [5, 4], [8, 4], [8, 0], [11, 0]]], // 출구 2개 33/31칸, 봇 53%
+    [[[-1, 4], [0, 4], [0, 0], [3, 0], [3, 8], [6, 8], [6, 4], [12, 4], [12, 8], [15, 8]], [[-1, 4], [0, 4], [0, 0], [3, 0], [3, 8], [6, 8], [6, 4], [12, 4], [12, 8], [9, 8]]], // 출구 2개 35/35칸, 봇 53%
+    { lanes: [[[2, 9], [2, 8], [12, 8], [12, 4], [15, 4], [15, 0], [9, 0], [9, 4], [5, 4]], [[2, 9], [2, 0], [9, 0], [9, 4], [5, 4]]], order: [0, 0, 0, 0, 1] }, // 지름길 35/23칸, 봇 53%
+    { lanes: [[[2, 9], [2, 1], [5, 1], [5, 4], [12, 4], [12, 1], [15, 1], [15, 8], [12, 8]], [[2, 9], [2, 1], [5, 1], [5, 4], [9, 4], [9, 8], [12, 8]]], order: [0, 0, 0, 0, 1] }, // 지름길 36/24칸, 봇 53%
 ];
 // 타워는 길이 아닌 풀밭 칸이면 어디든 놓을 수 있습니다. (배치 칸을 정해 두지 않음)
 
@@ -32,6 +83,8 @@ const WAVE = {
 const MEGA_POWER = 1.25, MEGA_RANGE = 0.3, MEGA_CARDS = 3, MEGA_SIZE = 1.2;
 const BOSS_SIZE = 3.1;       // 보스 그림 크기 (칸, 일반 적은 1.25)
 const BOSS_HP = 5;           // 보스 체력 배수 (그 웨이브 체력 배수에 더 곱함, 일반 적이 세진 만큼 12 → 6 → 5(25웨이브)로 낮춤)
+// 적이 나오는 자리: 길 첫 점은 맵 밖 한 칸이라, 맵에 들어온 첫 칸(몬스터볼)부터 걷습니다. (2026-12-18, 그만큼 길이 1칸 짧아짐)
+const START_D = 1;
 const LEAK_DAMAGE = 1, BOSS_LEAK_DAMAGE = 5;
 const LEVEL_POWER = 0.15;    // 타워 레벨 1마다 데미지 +15% (웨이브를 넘길 때마다 레벨 +1)
 const SLOW_FACTOR = 0.6, SLOW_SECONDS = 1.2;
@@ -47,8 +100,8 @@ const AILMENT = {
 };
 // STOP_IMMUNE: 멈춤(얼음·잠듦·마비 멈칫)이 끝난 뒤 이 시간(초) 동안은 다시 멈추지 않습니다. (빨리 때리는 포켓몬이 적을 계속 묶어 두지 않게)
 const AILMENT_TICK = 0.5, BOSS_STOP = 0.3, STOP_IMMUNE = 1.5;
-// 걸린 적 머리 위에 그리는 상태 그림 (pfx/st_*.png, 원래 색 그대로). 독·얼음은 몸 색을 바꿔 보여 줍니다.
-const AILMENT_MARK = { burn: "st_burning", sleep: "st_sleep", paralysis: "st_stunned" };
+// 걸린 적 머리 위에 그리는 상태 그림 (survival-scenes.js). 독·얼음은 몸 색을 바꿔 보여 줍니다.
+const AILMENT_MARK = { burn: "stBurning", sleep: "stSleep", paralysis: "stStunned" };
 
 // 공격 모양별 타워 동작 (range: 사거리 칸, cd: 재사용 초, power: 데미지 배수)
 const KIND = {
@@ -66,9 +119,11 @@ const BUILD_TIME = { first: 20, next: 12 };
 const PROJECTILE_SPEED = 9;  // 칸/초
 const MAX_NUMBERS = 40;
 const SECTOR_TO_ROW = [2, 1, 0, 7, 6, 5, 4, 3];
-// 기술 효과(pixelfx 시트, 서바이벌과 같은 그림): 서바이벌 화면의 크기(px)를 칸 크기로 바꾸는 비율. 포켓몬 한 마리 ≈ 서바이벌 36px ≈ 1.25칸
-const FX_UNIT = 1 / 29;
-const MAX_PFX = { cast: 10, hit: 30, poof: 30, nova: 10, spray: 14, slash: 12, chain: 30 };
+// 기술 효과(서바이벌과 같은 도트 그림): 한 점의 크기 = 칸 / FX_DOTS. 칸에 맞춘 포켓몬 그림의 한 점과 비슷한 크기입니다.
+const FX_DOTS = 27;
+const MAX_FX = { cast: 10, hit: 30, poof: 30, nova: 10, spray: 14, slash: 12, chain: 30, levelup: 4 }; // 종류마다 동시에 띄우는 수
+const HIT_PICTURE = { bolt: "burst", spray: "hitSpark", slash: "hitSpark", nova: "hitBlunt", orbit: "hitRing", aura: "hitSpark" }; // 맞을 때 (연쇄 번개는 감전 그림이 대신함)
+const SHOT_R = 6, ORB_R = 7;  // 탄과 구슬의 크기(점)
 const TOP_BAR = 88;          // 위쪽 상태 줄 2줄(웨이브·기지 / 다음 웨이브·시너지) + 버튼 높이 (px)
 
 // --- 시너지: 맵에 놓은 서로 다른 포켓몬(진화 계열) 수로 셉니다. 2종이면 1단계, 3종 이상이면 2단계 ---
@@ -199,7 +254,7 @@ class Game {
         this.finished = false;
         this.raf = 0;
         this.listeners = [];
-        this.route = PATHS[Math.floor(Math.random() * PATHS.length)]; // 이번 판의 길 (판마다 무작위)
+        this.route = PATHS[Math.floor(Math.random() * PATHS.length)]; // 이번 판의 길 (판마다 무작위, 갈래 목록 또는 { lanes, order })
     }
 
     async load() {
@@ -216,113 +271,23 @@ class Game {
         await this.loadEffects();
     }
 
-    // --- 기술 효과 (서바이벌과 같은 pixelfx 시트. 효과 이름·크기 기준은 survival.js에서 가져옴) ---
-
-    fxName(w) {
-        const name = fxOf(w);
-        return name === "s_wave" ? "s_surf" : name?.startsWith("st_") ? "w_aura" : name;
-    }
+    // --- 기술 효과 (서바이벌과 같은 도트 그림. 그림은 survival-scenes.js, 점판은 survival-dots.js) ---
 
     async loadEffects() {
-        this.images = {};
-        this.tints = {};
-        this.liveSheets = {};
-        this.pfx = [];
-        const names = new Set(["poof"]);
-        // 상태이상 머리 위 표시 (서바이벌의 상태 그림)
-        if (this.setup.lines.some(l => l.ailment)) for (const n of Object.values(AILMENT_MARK)) names.add(n);
-        if (this.setup.lines.some(l => l.megas?.length)) names.add("levelup"); // 메가진화 효과
-        for (const line of this.setup.lines) {
-            const w = line.weapon;
-            names.add(this.fxName(w));
-            names.add(HIT_FX[w.kind] ?? "h_spark");
-            if (CAST_FX[w.kind]) names.add(CAST_FX[w.kind]);
-        }
-        await Promise.all([...names].filter(n => PFX[n]).map(async (n) => { this.images[`pfx/${n}.png`] = await loadImage(`pfx/${n}.png`); }));
-
-        // 이번 판 기술의 효과만 pixelfx로 타입 색에 맞춰 그립니다. 실패하거나 오래 걸리면 회색 시트에 색을 입혀 씁니다. (survival.js와 같은 방식)
-        let rt;
-        try { rt = await import("./pfx-runtime.js"); } catch { return; }
-        const started = performance.now();
-        for (const line of this.setup.lines) {
-            const w = line.weapon;
-            for (const name of [this.fxName(w), HIT_FX[w.kind] ?? "h_spark", CAST_FX[w.kind]]) {
-                if (!name || !rt.SPECS[name] || !PFX[name] || this.liveSheets[`${name}|${w.type}`]) continue;
-                if (performance.now() - started > LIVE_FX_BUDGET_MS) return;
-                try {
-                    const sheet = await rt.renderSheet(name, PFX[name], rt.paletteFor(rampHex(w.type, w.color)));
-                    if (sheet) this.liveSheets[`${name}|${w.type}`] = sheet;
-                } catch { /* 회색 시트에 색을 입혀 씁니다 */ }
-            }
-        }
+        this.fx = [];
+        try { this.dots = await import(`./survival-dots.js${new URL(import.meta.url).search}`); } catch { return; } // 이 파일과 같은 버전 꼬리(?v=)
+        this.ground = new this.dots.DotLayer(); // 포켓몬 아래 (장판, 갈라진 땅)
+        this.air = new this.dots.DotLayer();    // 포켓몬 위
     }
 
-    // 회색 효과 시트에 기술 타입 색을 입힌 그림 (효과·타입마다 한 번만 만듦, survival.js tinted와 같은 방식)
-    tinted(name, w) {
-        const base = this.images[`pfx/${name}.png`];
-        if (!w || name.startsWith("st_") || name === "poof") return base;
-        const key = `${name}|${w.type}`;
-        if (this.liveSheets[key]) return this.liveSheets[key];
-        if (!base) return base;
-        if (this.tints[key]) return this.tints[key];
-        const canvas = document.createElement("canvas");
-        canvas.width = base.width;
-        canvas.height = base.height;
-        const g = canvas.getContext("2d", { willReadFrequently: true });
-        g.drawImage(base, 0, 0);
-        const ramp = rampOf(w.type, w.color);
-        try {
-            const data = g.getImageData(0, 0, canvas.width, canvas.height);
-            const px = data.data;
-            for (let i = 0; i < px.length; i += 4) {
-                if (px[i + 3] === 0) continue;
-                const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
-                const t = Math.pow(Math.max(0, Math.min(1, (lum - 40) / 215)), 1.5) * 5.4;
-                const k = Math.min(6, Math.floor(t)), f = t - k;
-                const a = ramp[k], b = ramp[k + 1];
-                px[i] = a[0] + (b[0] - a[0]) * f;
-                px[i + 1] = a[1] + (b[1] - a[1]) * f;
-                px[i + 2] = a[2] + (b[2] - a[2]) * f;
-            }
-            g.putImageData(data, 0, 0);
-        } catch { /* 읽을 수 없으면 회색 그대로 */ }
-        return (this.tints[key] = canvas);
-    }
-
-    // 효과 그림이 기준점에서 실제로 닿는 거리 (원래 그림 px): fwd 앞쪽, half 좌우 반폭, rad 어느 방향이든
-    fxExtent(name) {
-        this.extents ??= {};
-        if (this.extents[name]) return this.extents[name];
-        const info = PFX[name], image = this.images[`pfx/${name}.png`];
-        let ext = { fwd: info.fw - info.ox, half: info.fw / 2, rad: Math.max(info.fw, info.fh) / 2 };
-        try {
-            const canvas = document.createElement("canvas");
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const g = canvas.getContext("2d", { willReadFrequently: true });
-            g.drawImage(image, 0, 0);
-            const px = g.getImageData(0, 0, canvas.width, canvas.height).data, tall = PFX_TALL[name] ?? 1;
-            let fwd = 0, half = 0, rad = 0;
-            for (let y = 0; y < canvas.height; y++) {
-                for (let x = 0; x < canvas.width; x++) {
-                    if (px[(y * canvas.width + x) * 4 + 3] < 40) continue;
-                    const dx = (x % info.fw) + 0.5 - info.ox, dy = (y + 0.5 - info.oy) * tall;
-                    fwd = Math.max(fwd, dx);
-                    half = Math.max(half, Math.abs(dx));
-                    rad = Math.max(rad, Math.hypot(dx, dy));
-                }
-            }
-            if (fwd > 4 && half > 4) ext = { fwd, half, rad };
-        } catch { /* 칸 크기로 어림한 값 */ }
-        return (this.extents[name] = ext);
-    }
-
-    // 효과 하나를 띄웁니다. (x, y는 칸 좌표, size는 칸 크기에 곱할 배율 → 그릴 때 화면 크기로 바꿈) 그림이 없으면 false
-    addPfx(name, group, x, y, w, o = {}) {
-        if (!PFX[name] || !this.images?.[`pfx/${name}.png`]) return false;
-        if (this.pfx.filter(fx => fx.group === group).length >= (MAX_PFX[group] ?? 20)) return true;
-        this.pfx.push({ name, group, x, y, w, t: 0, angle: o.angle ?? 0, size: o.size ?? FX_UNIT, speed: o.speed ?? 1, flip: !!o.flip, tall: PFX_TALL[name] ?? 1 });
-        return true;
+    // 효과 하나를 띄웁니다. x, y는 칸 좌표. 같은 종류가 너무 많으면 건너뜁니다.
+    // o: type(타입 색), range(크기, 칸) 또는 r(크기, 점), angle(방향), mirror(방향을 축으로 뒤집음), pace(재생 배속)
+    addFx(name, group, x, y, o = {}) {
+        const info = this.dots?.FX[name];
+        if (!info || this.fx.filter(fx => fx.group === group).length >= (MAX_FX[group] ?? 20)) return;
+        const fx = { ...o, name, group, x, y, t: 0, max: info.s / (o.pace ?? 1) };
+        this.fx.push(fx);
+        if (info.under) this.fx.push({ ...fx, name: info.under, group: "under", ground: true });
     }
 
     begin() {
@@ -336,8 +301,7 @@ class Game {
         this.enemies = [];
         this.projectiles = [];
         this.zones = [];
-        this.effects = [];
-        this.pfx = [];
+        this.fx = [];
         this.numbers = [];
         this.wave = 0;          // 다 막아 낸 웨이브 수
         this.phase = "build";   // build(배치) → wave(전투) → build … → over
@@ -428,14 +392,14 @@ class Game {
             this.portrait = portrait;
             this.buildMap();
             this.projectiles = [];
-            this.effects = [];
-            this.zones = [];
+                this.zones = [];
         }
         this.cols = portrait ? MAP_ROWS : MAP_COLS;
         this.rows = portrait ? MAP_COLS : MAP_ROWS;
 
         // 대기석(아래)과 상태 줄(위)을 빼고 남은 곳에 맵을 가운데 맞춥니다.
-        this.benchH = Math.round(Math.min(92, Math.max(64, this.viewH * 0.13)));
+        // 큰 화면(전체화면)에서는 대기석도 같이 커집니다. (64~132px)
+        this.benchH = Math.round(Math.min(132, Math.max(64, this.viewH * 0.13)));
         const areaH = this.viewH - TOP_BAR - this.benchH - 8;
         this.tile = Math.max(8, Math.floor(Math.min(this.viewW / this.cols, areaH / this.rows)));
         this.mapX = Math.round((this.viewW - this.tile * this.cols) / 2);
@@ -444,21 +408,28 @@ class Game {
 
     buildMap() {
         const flip = ([x, y]) => this.portrait ? [y, x] : [x, y];
-        this.path = this.route.map(c => flip(c)).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
-        this.segments = [];
-        let total = 0;
-        for (let i = 1; i < this.path.length; i++) {
-            const a = this.path[i - 1], b = this.path[i];
-            const length = Math.hypot(b.x - a.x, b.y - a.y);
-            this.segments.push({ a, b, from: total, length });
-            total += length;
-        }
-        this.pathLength = total;
+        // 갈래(lane)마다 입구부터 출구까지 꺾은선 하나. 갈라졌다 합쳐지는 길은 겹치는 구간을 여러 갈래가 같이 씁니다.
+        const route = this.route.lanes ?? this.route;
+        this.laneOrder = this.route.order ?? route.map((_, i) => i);
+        this.lanes = route.map(points => {
+            const path = points.map(c => flip(c)).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
+            const segments = [];
+            let total = 0;
+            for (let i = 1; i < path.length; i++) {
+                const a = path[i - 1], b = path[i];
+                const length = Math.hypot(b.x - a.x, b.y - a.y);
+                segments.push({ a, b, from: total, length });
+                total += length;
+            }
+            return { path, segments, length: total };
+        });
         this.pathCells = new Set();
-        for (const { a, b, length } of this.segments) {
-            for (let d = 0; d <= length; d += 0.5) {
-                const x = Math.floor(a.x + (b.x - a.x) * d / length), y = Math.floor(a.y + (b.y - a.y) * d / length);
-                this.pathCells.add(`${x},${y}`);
+        for (const lane of this.lanes) {
+            for (const { a, b, length } of lane.segments) {
+                for (let d = 0; d <= length; d += 0.5) {
+                    const x = Math.floor(a.x + (b.x - a.x) * d / length), y = Math.floor(a.y + (b.y - a.y) * d / length);
+                    this.pathCells.add(`${x},${y}`);
+                }
             }
         }
         // 놓을 수 있는 칸: 길이 아닌 모든 칸. 가로 맵 순서로 번호를 매겨, 화면 방향이 바뀌어도 타워가 같은 칸에 남습니다.
@@ -474,15 +445,16 @@ class Game {
         }
     }
 
-    // 경로 시작에서 d칸 간 곳 (위치와 진행 방향)
-    pointAt(d) {
-        for (const s of this.segments) {
+    // lane 갈래의 입구에서 d칸 간 곳 (위치와 진행 방향)
+    pointAt(d, lane = 0) {
+        const { segments } = this.lanes[lane];
+        for (const s of segments) {
             if (d <= s.from + s.length) {
                 const k = Math.max(0, d - s.from) / s.length;
                 return { x: s.a.x + (s.b.x - s.a.x) * k, y: s.a.y + (s.b.y - s.a.y) * k, dx: s.b.x - s.a.x, dy: s.b.y - s.a.y };
             }
         }
-        const last = this.segments[this.segments.length - 1];
+        const last = segments[segments.length - 1];
         return { x: last.b.x, y: last.b.y, dx: last.b.x - last.a.x, dy: last.b.y - last.a.y };
     }
 
@@ -564,7 +536,7 @@ class Game {
                 this.showBanner(`${evolved ? this.texts.evolve || "" : this.texts.star || ""} ${keep.def.name}${evolved ? "" : " ★" + keep.stars}`, 2);
                 if (keep.slot >= 0) {
                     const slot = this.slots[keep.slot];
-                    this.effects.push({ type: "evolve", x: slot.x, y: slot.y, life: 0.9, max: 0.9 });
+                    this.addFx("levelup", "levelup", slot.x, slot.y, { r: 24 });
                 }
                 this.sound([[523, 80], [659, 80], [784, 80], [1047, 80], [1319, 220]]);
                 again = true;
@@ -633,8 +605,7 @@ class Game {
         this.showBanner(`${this.texts.mega || ""} ${t.def.name}`, 2.5);
         if (t.slot >= 0) {
             const slot = this.slots[t.slot];
-            this.effects.push({ type: "evolve", x: slot.x, y: slot.y, life: 1.2, max: 1.2 });
-            this.addPfx("levelup", "levelup", slot.x, slot.y + 0.3, null, { size: 1.2 * FX_UNIT, speed: 1 });
+            this.addFx("levelup", "levelup", slot.x, slot.y, { r: 30, pace: 0.7 });
         }
         this.sound([[392, 90], [523, 90], [659, 90], [784, 90], [1047, 120], [1319, 120], [1568, 300]]);
     }
@@ -642,11 +613,19 @@ class Game {
     // 대기석 카드 위치 (가운데 정렬)
     benchLayout() {
         const list = this.benchTowers();
-        const size = Math.min(this.benchH - 16, Math.floor((this.viewW - 16) / Math.max(4, list.length)) - 8);
         const gap = 8;
+        // 자리가 넉넉하면(넓은 화면) 카드를 가로로 넓혀 이름·기술을 함께 보여 주고, 모자라면 그림만 있는 정사각형 카드
+        const full = this.benchH - 16;
+        const wideW = Math.round(full * 3.1);
+        if (list.length > 0 && list.length * (wideW + gap) - gap <= this.viewW - 16) {
+            const width = list.length * (wideW + gap) - gap;
+            const x0 = (this.viewW - width) / 2, y0 = this.viewH - this.benchH + 8;
+            return list.map((tower, i) => ({ tower, x: x0 + i * (wideW + gap), y: y0, size: full, w: wideW, wide: true }));
+        }
+        const size = Math.min(full, Math.floor((this.viewW - 16) / Math.max(4, list.length)) - 8);
         const width = list.length * size + (list.length - 1) * gap;
         const x0 = (this.viewW - width) / 2, y0 = this.viewH - this.benchH + (this.benchH - size) / 2;
-        return list.map((tower, i) => ({ tower, x: x0 + i * (size + gap), y: y0, size }));
+        return list.map((tower, i) => ({ tower, x: x0 + i * (size + gap), y: y0, size, w: size, wide: false }));
     }
 
     // 캔버스 안 좌표 (px)
@@ -665,7 +644,7 @@ class Game {
     // 화면 좌표 아래의 포켓몬 (대기석 카드 또는 배치한 칸)
     towerUnder(px, py) {
         if (py >= this.viewH - this.benchH) {
-            return this.benchLayout().find(c => px >= c.x && px <= c.x + c.size && py >= c.y && py <= c.y + c.size)?.tower ?? null;
+            return this.benchLayout().find(c => px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.size)?.tower ?? null;
         }
         const slot = this.slotUnder(px, py);
         return slot >= 0 ? this.towers.find(t => t.slot === slot) ?? null : null;
@@ -729,7 +708,7 @@ class Game {
 
         // 대기석
         if (py >= this.viewH - this.benchH) {
-            const card = this.benchLayout().find(c => px >= c.x && px <= c.x + c.size && py >= c.y && py <= c.y + c.size);
+            const card = this.benchLayout().find(c => px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.size);
             if (card) {
                 this.selected = this.selected === card.tower ? null : card.tower;
             } else if (building && this.selected && this.selected.slot >= 0) {
@@ -826,9 +805,12 @@ class Game {
         const def = entry.boss ? this.setup.bosses[entry.index] : this.setup.enemies[entry.index];
         const sprite = entry.boss ? this.bossSprites[entry.index] : this.enemySprites[entry.index];
         const hp = def.hp * WAVE.hp(n) * (entry.boss ? BOSS_HP : 1);
-        const p = this.pointAt(0);
+        // 갈래가 여럿이면 번갈아 나옵니다. (보스도 차례대로)
+        this.spawnCount = (this.spawnCount ?? -1) + 1;
+        const lane = this.laneOrder[this.spawnCount % this.laneOrder.length];
+        const p = this.pointAt(START_D, lane);
         this.enemies.push({
-            def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed, d: 0, x: p.x, y: p.y,
+            def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed, d: START_D, lane, x: p.x, y: p.y,
             row: rowFor(p.dx, p.dy), animMs: Math.random() * 1000, slowUntil: 0, hitFlash: 0,
         });
     }
@@ -898,10 +880,8 @@ class Game {
             if (this.spawnQueue.length === 0 && this.enemies.length === 0) this.waveCleared();
         }
 
-        for (const fx of this.effects) fx.life -= dt;
-        this.effects = this.effects.filter(fx => fx.life > 0);
-        for (const fx of this.pfx) fx.t += dt * fx.speed;
-        this.pfx = this.pfx.filter(fx => fx.t * PFX[fx.name].fps < PFX[fx.name].frames * (PFX_CUT[fx.name] ?? 1));
+        for (const fx of this.fx) fx.t += dt;
+        this.fx = this.fx.filter(fx => fx.t < fx.max);
         for (const n of this.numbers) { n.life -= dt; n.y -= dt * 0.6; }
         this.numbers = this.numbers.filter(n => n.life > 0);
     }
@@ -915,12 +895,12 @@ class Game {
             e.d += e.speed * slow * dt;
             e.animMs += dt * 1000 * slow;
             e.hitFlash = Math.max(0, e.hitFlash - dt);
-            const p = this.pointAt(e.d);
+            const p = this.pointAt(e.d, e.lane);
             e.x = p.x; e.y = p.y; e.row = rowFor(p.dx, p.dy);
-            if (e.d >= this.pathLength) {
+            if (e.d >= this.lanes[e.lane].length) {
                 e.leaked = true;
                 this.baseHp -= e.boss ? BOSS_LEAK_DAMAGE : LEAK_DAMAGE;
-                this.effects.push({ type: "leak", x: e.x, y: e.y, life: 0.5, max: 0.5 });
+                this.addFx("pulse", "leak", e.x, e.y, { type: "fire", range: 0.9 });
                 this.sound([[196, 120]]);
             }
         }
@@ -933,7 +913,8 @@ class Game {
         let best = null;
         for (const e of this.enemies) {
             if (e.hp <= 0 || dist2(s.x, s.y, e.x, e.y) > range * range) continue;
-            if (!best || e.d > best.d) best = e;
+            // 갈래마다 길이가 달라서, 출구까지 남은 거리가 가장 짧은 적
+            if (!best || this.lanes[e.lane].length - e.d < this.lanes[best.lane].length - best.d) best = e;
         }
         return best;
     }
@@ -964,8 +945,7 @@ class Game {
         if (e.hp <= 0) {
             this.kills++;
             t.ko++;
-            if (!this.addPfx("poof", "poof", e.x, e.y + ROAD_DEPTH + 0.2, null, { size: 0.45 * FX_UNIT * (e.boss ? 1.5 : 1), speed: 1.8 }))
-                this.effects.push({ type: "poof", x: e.x, y: e.y, life: 0.35, max: 0.35 });
+            this.addFx("poof", "poof", e.x, e.y + ROAD_DEPTH, { r: e.boss ? 22 : 10 });
         }
     }
 
@@ -1019,8 +999,7 @@ class Game {
                 if (e.hp <= 0) {
                     this.kills++;
                     d.t.ko++;
-                    if (!this.addPfx("poof", "poof", e.x, e.y + ROAD_DEPTH + 0.2, null, { size: 0.45 * FX_UNIT * (e.boss ? 1.5 : 1), speed: 1.8 }))
-                        this.effects.push({ type: "poof", x: e.x, y: e.y, life: 0.35, max: 0.35 });
+                    this.addFx("poof", "poof", e.x, e.y + ROAD_DEPTH, { r: e.boss ? 22 : 10 });
                 }
             }
         }
@@ -1030,13 +1009,10 @@ class Game {
     hitFx(t, e) {
         if (e.sparkUntil > this.time) return;
         e.sparkUntil = this.time + 0.15;
-        const w = t.weapon, s = this.slots[t.slot];
-        const hit = PFX[HIT_FX[t.kind]] ? HIT_FX[t.kind] : "h_spark";
-        if (!PFX[hit]) return;
-        const big = e.boss ? 1.4 : 1;
-        this.addPfx(hit, "hit", e.x, e.y + ROAD_DEPTH - 0.1, w, {
-            angle: hit === "h_spark" && s ? Math.atan2(e.y - s.y, e.x - s.x) : 0,
-            size: HIT_SIZE[hit] * FX_UNIT / PFX[hit].fw * big, speed: hit === "h_burst" ? 1.8 : 1.2,
+        const s = this.slots[t.slot];
+        if (t.kind === "chain") return; // 감전 그림이 대신합니다.
+        this.addFx(HIT_PICTURE[t.kind] ?? "burst", "hit", e.x, e.y + ROAD_DEPTH - 0.1, {
+            type: t.weapon.type, r: e.boss ? 14 : 9, angle: s ? Math.atan2(e.y - s.y, e.x - s.x) : 0,
         });
     }
 
@@ -1046,49 +1022,25 @@ class Game {
         return { mirror: t.shotNo % 2 === 0, pace: 0.9 + Math.random() * 0.2 };
     }
 
-    // 공격 모양마다 기술 효과 그림을 띄웁니다. 그림이 없으면 false (예전 도형 효과로 그림)
+    // 공격 모양마다 기술 효과 그림을 띄웁니다. 크기는 실제로 맞는 범위에 맞춥니다.
     castFx(t, target, k) {
-        const w = t.weapon, s = this.slots[t.slot], name = this.fxName(w);
-        if (!PFX[name] || !this.images?.[`pfx/${name}.png`]) return false;
+        const { type } = t.weapon, s = this.slots[t.slot], name = this.dots?.pictureOf(t.weapon);
         const angle = Math.atan2(target.y - s.y, target.x - s.x), v = this.variant(t);
         switch (t.kind) {
-            case "bolt": {
-                const c = CAST_FX.bolt;
-                if (c && PFX[c]) {
-                    const left = Math.cos(angle) < 0;
-                    this.addPfx(c, "cast", s.x + Math.cos(angle) * 0.4, s.y + Math.sin(angle) * 0.4 + 0.1, w,
-                        { angle: left ? angle - Math.PI : angle, flip: left, size: 26 * FX_UNIT / PFX[c].fw, speed: 1.6 });
-                }
-                return true;
-            }
-            case "spray": {
-                const mouth = 0.45, reach = t.range;
-                const turn = (o) => (v.mirror ? { ...o, angle: o.angle + Math.PI, flip: !o.flip } : o);
-                const len = this.fxExtent(name).fwd;
-                const offs = name === "w_spray" ? [-0.34, 0, 0.34] : [0];
-                for (const off of offs) {
-                    const a = angle + off;
-                    this.addPfx(name, "spray", s.x + Math.cos(a) * mouth, s.y + Math.sin(a) * mouth, w,
-                        turn({ angle: a, size: (reach - mouth) * (off ? 0.92 : 1) / len, speed: (name === "s_surf" ? 1.1 : 2) * v.pace }));
-                }
-                return true;
-            }
-            case "slash": {
-                // 내 포켓몬 자리에서 적 쪽으로 휘두르고, 칼끝이 맞은 적 너머까지 닿게 합니다.
-                const radius = Math.min(t.range, Math.hypot(target.x - s.x, target.y - s.y) + k.splash);
-                const left = Math.cos(angle) < 0;
-                const flat = SLASH_FLAT.has(name), turnBy = SLASH_TURN[name] ?? 0;
-                const mirrored = flat ? left : left !== v.mirror;
-                const drawAngle = flat ? 0 : mirrored ? angle - Math.PI + turnBy : angle - turnBy;
-                const ext = this.fxExtent(name);
-                this.addPfx(name, "slash", s.x, s.y + 0.1, w, { angle: drawAngle, flip: mirrored, size: radius / (flat ? ext.half : ext.rad), speed: 1.4 * v.pace });
-                return true;
-            }
+            case "bolt":
+                this.addFx("cast", "cast", s.x + Math.cos(angle) * 0.45, s.y + Math.sin(angle) * 0.45, { type, angle });
+                break;
+            case "spray":
+                this.addFx(name, "spray", s.x, s.y, { type, range: t.range, angle, ...v });
+                break;
+            case "slash":
+                // 내 포켓몬 자리에서 적 쪽으로 휘두르고, 끝이 맞은 적 너머까지 닿게 합니다.
+                this.addFx(name, "slash", s.x, s.y, { type, range: Math.min(t.range, Math.hypot(target.x - s.x, target.y - s.y) + k.splash), angle, ...v });
+                break;
             case "nova":
-                this.addPfx(name, "nova", s.x, s.y + 0.25, w, { size: t.range / this.fxExtent(name).half, speed: 2 * v.pace, flip: v.mirror });
-                return true;
+                this.addFx(name, "nova", s.x, s.y + 0.15, { type, range: t.range, ...v });
+                break;
         }
-        return false;
     }
 
     updateTowers(dt) {
@@ -1102,12 +1054,11 @@ class Game {
             if (!target) continue;
             t.cd = k.cd * (t.weapon.cooldown || 1) / (t.def.rate || 1) * this.kindSyn(t, "cd", 1);
             t.row = rowFor(target.x - s.x, target.y - s.y);
-            const color = t.weapon.color;
             const inRange = (r) => this.enemies.filter(e => e.hp > 0 && dist2(s.x, s.y, e.x, e.y) <= r * r);
 
             switch (t.kind) {
                 case "bolt":
-                    this.projectiles.push({ t, target, x: s.x, y: s.y, color });
+                    this.projectiles.push({ t, target, x: s.x, y: s.y });
                     this.castFx(t, target, k);
                     break;
                 case "chain": {
@@ -1124,10 +1075,11 @@ class Game {
                             .filter(e => e.hp > 0 && !done.has(e) && dist2(from.x, from.y, e.x, e.y) <= k.jumpRange * k.jumpRange)
                             .sort((a, b) => dist2(from.x, from.y, a.x, a.y) - dist2(from.x, from.y, b.x, b.y))[0];
                     }
-                    this.effects.push({ type: "chain", points, color, life: 0.16, max: 0.16 });
-                    {
-                        const name = this.fxName(t.weapon);
-                        if (PFX[name]) for (const p of points.slice(1)) this.addPfx(name, "chain", p.x, p.y + ROAD_DEPTH, t.weapon, { size: 51 * FX_UNIT / PFX[name].fw, speed: 1.5 });
+                    // 맞은 순서대로 잇는 번개와, 맞은 적마다 감전 그림
+                    if (this.dots) {
+                        const hits = points.map((p, i) => i ? { x: p.x, y: p.y + ROAD_DEPTH } : p), name = this.dots.pictureOf(t.weapon);
+                        this.fx.push({ group: "link", points: hits, type: t.weapon.type, seed: Math.floor(Math.random() * 1000), t: 0, max: 0.2 });
+                        for (const p of hits.slice(1)) this.addFx(name, "chain", p.x, p.y, { type: t.weapon.type });
                     }
                     break;
                 }
@@ -1138,25 +1090,25 @@ class Game {
                         diff = Math.atan2(Math.sin(diff), Math.cos(diff));
                         if (Math.abs(diff) <= k.arc * this.kindSyn(t, "arc", 1)) this.hit(t, e, 1);
                     }
-                    if (!this.castFx(t, target, k)) this.effects.push({ type: "spray", x: s.x, y: s.y, angle, range: t.range, arc: k.arc, color, life: 0.22, max: 0.22 });
+                    this.castFx(t, target, k);
                     break;
                 }
                 case "aura":
                     // 적이 지나갈 앞쪽(조금 앞) 경로 위에 장판을 깝니다.
                     {
-                        const ahead = this.pointAt(Math.min(this.pathLength, target.d + target.speed * 0.6));
-                        this.zones.push({ t, x: ahead.x, y: ahead.y, radius: k.radius, life: k.life * this.kindSyn(t, "life", 1), max: k.life * this.kindSyn(t, "life", 1), tick: 0, color });
+                        const ahead = this.pointAt(Math.min(this.lanes[target.lane].length, target.d + target.speed * 0.6), target.lane);
+                        this.zones.push({ t, x: ahead.x, y: ahead.y, radius: k.radius, life: k.life * this.kindSyn(t, "life", 1), max: k.life * this.kindSyn(t, "life", 1), tick: 0 });
                     }
                     break;
                 case "slash":
                     for (const e of this.enemies) {
                         if (e === target || (e.hp > 0 && dist2(target.x, target.y, e.x, e.y) <= (k.splash + this.kindSyn(t, "splash", 0)) ** 2)) this.hit(t, e, 1);
                     }
-                    if (!this.castFx(t, target, k)) this.effects.push({ type: "slash", x: target.x, y: target.y, angle: Math.atan2(target.y - s.y, target.x - s.x), color, life: 0.18, max: 0.18 });
+                    this.castFx(t, target, k);
                     break;
                 case "nova":
                     for (const e of inRange(t.range)) this.hit(t, e, 1);
-                    if (!this.castFx(t, target, k)) this.effects.push({ type: "nova", x: s.x, y: s.y, range: t.range, color, life: 0.3, max: 0.3 });
+                    this.castFx(t, target, k);
                     break;
                 case "orbit":
                     for (const e of inRange(t.range)) this.hit(t, e, 1);
@@ -1173,7 +1125,6 @@ class Game {
             const step = PROJECTILE_SPEED * dt;
             if (length <= step + 0.15) {
                 this.hit(p.t, e, 1);
-                if (!PFX[HIT_FX.bolt] || !this.images?.[`pfx/${HIT_FX.bolt}.png`]) this.effects.push({ type: "spark", x: e.x, y: e.y, color: p.color, life: 0.15, max: 0.15 });
                 p.dead = true;
             } else {
                 p.x += dx / length * step;
@@ -1207,27 +1158,21 @@ class Game {
         ctx.fillRect(0, 0, this.viewW, this.viewH);
 
         this.drawGround();
+        this.drawPortal();
         this.drawSlots();
-        for (const z of this.zones) this.drawZone(z);
+        this.dotLayer(this.ground, (layer, dots) => { this.stampZones(layer, dots); this.stampFx(layer, dots, true); });
         for (const e of [...this.enemies].sort((a, b) => a.y - b.y)) this.drawEnemy(e);
         for (const t of this.towers.filter(t => t.slot >= 0).sort((a, b) => this.slots[a.slot].y - this.slots[b.slot].y)) this.drawTower(t);
-        for (const fx of this.pfx) if (fx.group === "nova" || fx.group === "slash") this.drawPfx(fx); // 땅·몸 뒤쪽 효과
-        for (const p of this.projectiles) {
-            const [x, y] = this.toScreen(p.x, p.y);
-            if (this.drawBolt(p, x, y)) continue;
-            ctx.fillStyle = p.color;
-            ctx.strokeStyle = "#fff";
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.arc(x, y, Math.max(3, T * 0.12), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-        }
-        for (const fx of this.pfx) if (fx.group !== "nova" && fx.group !== "slash") this.drawPfx(fx);
-        for (const fx of this.effects) this.drawEffect(fx);
+        this.dotLayer(this.air, (layer, dots) => {
+            this.stampMarks(layer, dots);
+            this.stampOrbs(layer, dots);
+            this.stampShots(layer, dots);
+            this.stampFx(layer, dots, false);
+        });
         this.drawNumbers();
         this.drawHud();
         this.drawBench();
+        this.drawInfo();
         this.drawDrag();
         if (this.banner) this.drawBanner();
     }
@@ -1246,12 +1191,30 @@ class Game {
     }
 
     // 경로 선을 그립니다. (dx, dy만큼 옮겨서: 입체감을 낼 때 길 바닥을 아래로 내려 그리는 데 씀)
+    // 길은 출발점 몬스터볼(START_D)에서 시작합니다. (맵 밖으로 이어진 첫 칸은 그리지 않음)
+    // 갈래가 여럿이면 한 경로에 모두 담아 같은 층을 한꺼번에 칠합니다. (갈래끼리 벽·바닥이 덮어쓰지 않게)
     tracePath(ctx, dx, dy) {
         ctx.beginPath();
-        this.path.forEach((p, i) => {
-            const [x, y] = this.toScreen(p.x, p.y);
-            if (i === 0) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+        this.lanes.forEach((lane, i) => {
+            const s = this.pointAt(START_D, i);
+            const [sx, sy] = this.toScreen(s.x, s.y);
+            ctx.moveTo(sx + dx, sy + dy);
+            for (const seg of lane.segments) {
+                if (seg.from + seg.length <= START_D) continue;
+                const [x, y] = this.toScreen(seg.b.x, seg.b.y);
+                ctx.lineTo(x + dx, y + dy);
+            }
         });
+    }
+
+    // 입구(몬스터볼)·출구(포탈) 자리: 갈래끼리 같은 곳은 하나로
+    laneEnds(which) {
+        const seen = new Map();
+        this.lanes.forEach((lane, i) => {
+            const p = which === "start" ? this.pointAt(START_D, i) : lane.path[lane.path.length - 1];
+            seen.set(`${p.x},${p.y}`, p);
+        });
+        return [...seen.values()];
     }
 
     renderGround() {
@@ -1311,8 +1274,15 @@ class Game {
         this.tracePath(r, 0, D * 1.6);
         r.stroke();
         // 바닥의 작은 돌과 바퀴 자국 (같은 자리에 늘 같은 모양)
-        for (let d = 0, i = 0; d < this.pathLength; d += 0.3, i++) {
-            const p = this.pointAt(d);
+        const stoneCells = new Set();
+        for (let l = 0, i = 0; l < this.lanes.length; l++) {
+          const laneCells = new Set();
+          for (let d = START_D; d < this.lanes[l].length; d += 0.3, i++) {
+            const p = this.pointAt(d, l);
+            // 앞 갈래와 같이 쓰는 칸에는 돌을 또 뿌리지 않음
+            const cell = `${Math.floor(p.x)},${Math.floor(p.y)}`;
+            if (stoneCells.has(cell)) continue;
+            laneCells.add(cell);
             const len = Math.hypot(p.dx, p.dy) || 1, nx = -p.dy / len, ny = p.dx / len;
             const side = (hash(i, 1, 11) - 0.5) * 0.6;
             const [x, y] = this.toScreen(p.x + nx * side, p.y + ny * side);
@@ -1321,15 +1291,17 @@ class Game {
             r.beginPath();
             r.ellipse(x, y + D * 1.3, size * 1.4, size, 0, 0, Math.PI * 2);
             r.fill();
+          }
+          for (const cell of laneCells) stoneCells.add(cell);
         }
         r.globalCompositeOperation = "source-over";
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(road, 0, 0);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-        // 기지 (경로 끝): 몬스터볼 모양
-        const end = this.path[this.path.length - 1];
-        const [bx, by0] = this.toScreen(end.x, end.y);
+        // 출발점 (적이 나오는 곳): 맵에 들어오는 첫 칸의 몬스터볼. 도착점(기지)은 drawPortal 이 매 프레임 그립니다.
+        for (const start of this.laneEnds("start")) {
+        const [bx, by0] = this.toScreen(start.x, start.y);
         const by = by0 - T * 0.05;
         const rad = T * 0.42;
         ctx.fillStyle = "rgb(0 0 0 / 25%)";
@@ -1343,7 +1315,45 @@ class Game {
         ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI * 2); ctx.moveTo(bx - rad, by); ctx.lineTo(bx + rad, by); ctx.stroke();
         ctx.fillStyle = "#fafafa";
         ctx.beginPath(); ctx.arc(bx, by, rad * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
         return canvas;
+    }
+
+    // 도착점(기지): 빙글빙글 도는 보라색 포탈. 적이 여기에 닿으면 기지 체력이 깎입니다.
+    drawPortal() {
+        for (const end of this.laneEnds("end")) this.drawPortalAt(end);
+    }
+
+    drawPortalAt(end) {
+        const ctx = this.ctx, T = this.tile;
+        const [x, y] = this.toScreen(end.x, end.y);
+        const rx = T * 0.46, ry = T * 0.3;
+        const spin = performance.now() / 600;
+        ctx.save();
+        ctx.fillStyle = "rgb(0 0 0 / 25%)";
+        ctx.beginPath(); ctx.ellipse(x, y + ry * 0.5, rx * 1.05, ry * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+        const g = ctx.createRadialGradient(x, y, 0, x, y, rx);
+        g.addColorStop(0, "#1a0b2e");
+        g.addColorStop(0.55, "#5b2a9e");
+        g.addColorStop(1, "#b388ff");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        // 소용돌이 줄무늬 3개
+        ctx.translate(x, y);
+        ctx.scale(1, ry / rx);
+        ctx.lineCap = "round";
+        for (let i = 0; i < 3; i++) {
+            const a = spin + i * Math.PI * 2 / 3;
+            ctx.strokeStyle = i === 0 ? "rgb(255 255 255 / 70%)" : "rgb(224 200 255 / 55%)";
+            ctx.lineWidth = Math.max(1.5, T * 0.05);
+            ctx.beginPath();
+            ctx.arc(0, 0, rx * (0.45 + i * 0.17), a, a + Math.PI * 0.9);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = "#e1bee7";
+        ctx.lineWidth = Math.max(2, T * 0.06);
+        ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
     }
 
     drawSlots() {
@@ -1454,21 +1464,6 @@ class Game {
         ctx.stroke();
         this.drawShadow(x, y + T * 0.22, T * 0.28);
         if (t.sprite) this.drawSprite(t.sprite, x, y, t.row, t.animMs, T * 1.5 * (t.isMega ? MEGA_SIZE : 1));
-        if (t.kind === "orbit") {
-            // 회전형: 주위를 도는 작은 구슬
-            const name = this.fxName(t.weapon), info = PFX[name], image = info ? this.tinted(name, t.weapon) : null;
-            const frame = info ? Math.floor(this.time * info.fps) % info.frames : 0;
-            // 구슬 그림의 가운데가 궤도 위에 오도록 (물 구슬은 기준점에서 52px 위가 가운데, survival.js와 같음)
-            const s = image ? 30 * FX_UNIT * T / Math.max(info.fw, info.fh) : 0;
-            const cx = name === "w_orbit" ? info?.ox : info?.fw / 2, cy = name === "w_orbit" ? info?.oy - 52 : info?.fh / 2;
-            ctx.fillStyle = t.weapon.color;
-            for (let i = 0; i < 3; i++) {
-                const a = t.spin + i * Math.PI * 2 / 3, r = t.range * T * 0.75;
-                const ox = x + Math.cos(a) * r, oy = y + Math.sin(a) * r * 0.8;
-                if (image) ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, ox - cx * s, oy - cy * s, info.fw * s, info.fh * s);
-                else { ctx.beginPath(); ctx.arc(ox, oy, Math.max(3, T * 0.1), 0, Math.PI * 2); ctx.fill(); }
-            }
-        }
         if (t === this.selected) {
             ctx.strokeStyle = "#fff";
             ctx.lineWidth = 2;
@@ -1534,21 +1529,6 @@ class Game {
             ctx.fillStyle = "rgb(140 200 255 / 35%)";
             ctx.beginPath(); ctx.arc(x, y, T * 0.32, 0, Math.PI * 2); ctx.fill();
         }
-        // 머리 위 상태 그림: 화상·잠듦·마비 (여럿이면 하나만, 잠듦 > 마비 > 화상)
-        const mark = e.sleepUntil > now ? AILMENT_MARK.sleep : e.paraUntil > now ? AILMENT_MARK.paralysis : e.burn?.until > now ? AILMENT_MARK.burn : null;
-        const info = mark ? PFX[mark] : null, image = info ? this.images?.[`pfx/${mark}.png`] : null;
-        if (image) {
-            // 그림의 아랫변을 기준으로 놓습니다: 불꽃은 발밑에서 몸 위로 타오르게, 나머지는 머리 바로 위에
-            const burning = mark === "st_burning";
-            const h = T * (burning ? 0.9 : 0.5) * (e.boss ? 1.4 : 1);
-            const k = h / info.fh;
-            // 머리 위 그림은 체력 막대(머리 위 height*0.62)보다 위에
-            const bottom = burning ? y + T * 0.12 : y - height * 0.62 - T * 0.12;
-            const frame = Math.floor(now * info.fps) % info.frames;
-            if (burning) ctx.globalCompositeOperation = "lighter"; // 불꽃을 밝게 겹쳐 잘 보이게
-            ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, x - info.fw * k / 2, bottom - h, info.fw * k, h);
-            ctx.globalCompositeOperation = "source-over";
-        }
         // 체력 막대 (맞았을 때만)
         if (e.hp < e.maxHp) {
             const w = T * (e.boss ? 1.6 : 0.7), h = Math.max(3, T * (e.boss ? 0.12 : 0.08));
@@ -1560,146 +1540,71 @@ class Game {
         }
     }
 
-    // 기술 효과 한 장면 (칸 좌표 → 화면)
-    drawPfx(fx) {
-        const ctx = this.ctx, info = PFX[fx.name];
-        const image = this.tinted(fx.name, fx.w);
-        if (!image) return;
-        const frame = Math.min(info.frames - 1, Math.floor(fx.t * info.fps));
-        const [x, y] = this.toScreen(fx.x, fx.y);
-        const k = fx.size * this.tile;
-        ctx.save();
-        ctx.translate(x, y);
-        if (fx.angle) ctx.rotate(fx.angle);
-        ctx.scale(fx.flip ? -k : k, k * fx.tall);
-        ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, -info.ox, -info.oy, info.fw, info.fh);
-        ctx.restore();
+    // 도트 효과를 점판에 찍고 화면에 옮깁니다. 한 점은 화면의 물리 픽셀 몇 개에 딱 맞춥니다. (점 크기가 들쭉날쭉하지 않게)
+    // draw(layer, dots): dots(칸 좌표 x, y)는 점판 좌표
+    dotLayer(layer, draw) {
+        if (!layer) return;
+        const dot = this.dot = Math.max(1, Math.round(this.tile * this.dpr / FX_DOTS)) / this.dpr;
+        layer.begin(0, 0, this.viewW / dot, this.viewH / dot);
+        draw(layer, (x, y) => this.toScreen(x, y).map(v => v / dot));
+        this.ctx.save();
+        this.ctx.scale(dot, dot);
+        layer.end(this.ctx);
+        this.ctx.restore();
     }
 
-    // 탄환(bolt): 기술마다 고른 탄 그림을 날아가는 방향으로 돌려 그립니다. (survival.js drawShots와 같은 기준)
-    drawBolt(p, x, y) {
-        const w = p.t.weapon, name = this.fxName(w), bolt = PFX[name];
-        const image = bolt ? this.tinted(name, w) : null;
-        if (!image) return false;
-        const ctx = this.ctx, T = this.tile, f = Math.floor(this.time * bolt.fps) % bolt.frames;
-        const e = p.target, angle = Math.atan2(e.y - p.y, e.x - p.x);
-        ctx.save();
-        ctx.translate(x, y);
-        if (name === "w_orbit") {
-            const k = 0.3 * FX_UNIT * T;
-            ctx.drawImage(image, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.ox * k, -(bolt.oy - 52) * k, bolt.fw * k, bolt.fh * k);
-        } else if (ROUND_BOLT[name]) {
-            const k = ROUND_BOLT[name] * FX_UNIT * T / Math.max(bolt.fw, bolt.fh);
-            ctx.drawImage(image, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.fw / 2 * k, -bolt.fh / 2 * k, bolt.fw * k, bolt.fh * k);
-        } else {
-            const k = 48 * FX_UNIT * T / bolt.fw;
-            ctx.rotate(angle);
-            ctx.drawImage(image, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.ox * k, -bolt.oy * k, bolt.fw * k, bolt.fh * k);
+    // 범위(칸)를 그림 크기(점)로. 2점 단위로 맞춰 모아 두는 그림 수를 줄입니다.
+    rangeDots(range) { return Math.round(range * this.tile / this.dot / 2) * 2; }
+
+    // 띄워 둔 효과. ground: 포켓몬 아래에 깔리는 것 / 위에 그리는 것
+    stampFx(layer, dots, ground) {
+        for (const fx of this.fx) {
+            if (!!fx.ground !== ground) continue;
+            if (fx.points) layer.link(fx.points.map(p => dots(p.x, p.y)), fx.t / fx.max, fx.type, fx.seed);
+            else layer.play(fx.name, fx.t / fx.max, ...dots(fx.x, fx.y), fx.range ? { ...fx, r: this.rangeDots(fx.range) } : fx);
         }
-        ctx.restore();
-        return true;
     }
 
-    drawZone(z) {
-        const ctx = this.ctx, T = this.tile;
-        const [x, y0] = this.toScreen(z.x, z.y);
-        const y = y0 + T * ROAD_DEPTH;
-        const fade = Math.min(1, z.life / 0.4, (z.max - z.life) / 0.2);
-        ctx.globalAlpha = fade * 0.25;
-        ctx.fillStyle = z.color;
-        ctx.beginPath();
-        ctx.ellipse(x, y, z.radius * T, z.radius * T * 0.7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const w = z.t.weapon, name = this.fxName(w), info = PFX[name];
-        const image = info ? this.tinted(name, w) : null;
-        if (image) {
-            // 장판 그림(마법진·웅덩이 등)을 장판 범위에 맞춰 계속 돌립니다.
-            const frame = Math.floor((z.max - z.life) * info.fps) % info.frames;
-            const k = z.radius * T / (info.fw / 2);
-            ctx.globalAlpha = fade;
-            ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, x - info.ox * k, y - info.oy * k * (PFX_TALL[name] ?? 1) + T * 0.1, info.fw * k, info.fh * k * (PFX_TALL[name] ?? 1));
+    // 장판: 범위만큼 깔리고, 끝날 때 줄어들며 사라집니다.
+    stampZones(layer, dots) {
+        const { FX, pictureOf } = this.dots;
+        for (const z of this.zones) {
+            // 머리 위에 표시하는 그림(분노·가속·잠 등)은 마법진으로 바꿉니다.
+            const w = z.t.weapon, name = FX[pictureOf(w)].head ? "rune" : pictureOf(w);
+            const size = z.life < 0.1 ? 0.4 : z.life < 0.2 ? 0.7 : 1;
+            layer.play(name, (z.max - z.life) / FX[name].s % 1, ...dots(z.x, z.y + ROAD_DEPTH), { type: w.type, r: this.rangeDots(z.radius * size) });
         }
-        ctx.globalAlpha = 1;
     }
 
-    drawEffect(fx) {
-        const ctx = this.ctx, T = this.tile;
-        const k = fx.life / fx.max; // 1 → 0
-        const [x, y] = this.toScreen(fx.x ?? 0, fx.y ?? 0);
-        ctx.globalAlpha = Math.max(0, k);
-        switch (fx.type) {
-            case "chain":
-                ctx.strokeStyle = fx.color;
-                ctx.lineWidth = Math.max(2, T * 0.08);
-                ctx.beginPath();
-                fx.points.forEach((p, i) => {
-                    const [px, py] = this.toScreen(p.x + (i > 0 ? (Math.random() - 0.5) * 0.1 : 0), p.y);
-                    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-                });
-                ctx.stroke();
-                break;
-            case "spray":
-                ctx.fillStyle = fx.color;
-                ctx.globalAlpha = k * 0.45;
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                ctx.arc(x, y, fx.range * T * (1.1 - k * 0.3), fx.angle - fx.arc, fx.angle + fx.arc);
-                ctx.closePath();
-                ctx.fill();
-                break;
-            case "slash":
-                ctx.strokeStyle = "#fff";
-                ctx.lineWidth = Math.max(2, T * 0.1);
-                ctx.beginPath();
-                ctx.arc(x, y, T * 0.45, fx.angle - 1.2 + (1 - k), fx.angle + 0.2 + (1 - k));
-                ctx.stroke();
-                ctx.strokeStyle = fx.color;
-                ctx.lineWidth = Math.max(1, T * 0.05);
-                ctx.stroke();
-                break;
-            case "nova":
-                ctx.strokeStyle = fx.color;
-                ctx.lineWidth = Math.max(3, T * 0.18 * k);
-                ctx.beginPath();
-                ctx.arc(x, y, fx.range * T * (1 - k * 0.7), 0, Math.PI * 2);
-                ctx.stroke();
-                break;
-            case "spark":
-                ctx.fillStyle = fx.color;
-                ctx.beginPath();
-                ctx.arc(x, y, T * (0.35 - k * 0.2), 0, Math.PI * 2);
-                ctx.fill();
-                break;
-            case "poof":
-                ctx.fillStyle = "#fff";
-                for (let i = 0; i < 5; i++) {
-                    const a = i * 1.26, r = T * 0.45 * (1 - k);
-                    ctx.beginPath();
-                    ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, T * 0.1 * k + 1, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                break;
-            case "evolve":
-                // 진화: 빛 기둥과 퍼지는 고리
-                ctx.fillStyle = "#fff";
-                ctx.globalAlpha = k * 0.55;
-                ctx.fillRect(x - T * 0.35 * k, y - T * 1.6, T * 0.7 * k, T * 1.9);
-                ctx.globalAlpha = k;
-                ctx.strokeStyle = "#ffe082";
-                ctx.lineWidth = Math.max(2, T * 0.1);
-                ctx.beginPath();
-                ctx.arc(x, y, T * (1.2 - k * 0.9), 0, Math.PI * 2);
-                ctx.stroke();
-                break;
-            case "leak":
-                ctx.strokeStyle = "#ff3b30";
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(x, y, T * (0.9 - k * 0.5), 0, Math.PI * 2);
-                ctx.stroke();
-                break;
+    // 적 머리 위 상태 그림: 화상·잠듦·마비 (여럿이면 하나만, 잠듦 > 마비 > 화상). 체력 막대보다 위에 둡니다.
+    stampMarks(layer, dots) {
+        const now = this.time;
+        for (const e of this.enemies) {
+            const mark = e.sleepUntil > now ? AILMENT_MARK.sleep : e.paraUntil > now ? AILMENT_MARK.paralysis : e.burn?.until > now ? AILMENT_MARK.burn : null;
+            if (!mark) continue;
+            const [x, y] = dots(e.x, e.y + ROAD_DEPTH - (e.boss ? BOSS_SIZE : 1.25) * 0.62);
+            layer.play(mark, now / this.dots.FX[mark].s % 1, x, y - 12);
         }
-        ctx.globalAlpha = 1;
+    }
+
+    // 회전형: 포켓몬 둘레를 도는 구슬 3개
+    stampOrbs(layer, dots) {
+        for (const t of this.towers) {
+            if (t.slot < 0 || t.kind !== "orbit") continue;
+            const name = this.dots.pictureOf(t.weapon), s = this.slots[t.slot], r = t.range * 0.75;
+            for (let i = 0; i < 3; i++) {
+                const a = t.spin + i * Math.PI * 2 / 3;
+                layer.play(name, (this.time / this.dots.FX[name].s + i * 0.37) % 1, ...dots(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.8), { type: t.weapon.type, r: ORB_R });
+            }
+        }
+    }
+
+    // 날아가는 탄
+    stampShots(layer, dots) {
+        for (const p of this.projectiles) {
+            const name = this.dots.pictureOf(p.t.weapon), e = p.target;
+            layer.play(name, this.time / this.dots.FX[name].s % 1, ...dots(p.x, p.y), { type: p.t.weapon.type, r: SHOT_R, angle: Math.atan2(e.y - p.y, e.x - p.x) });
+        }
     }
 
     // 데미지 숫자: 효과가 굉장하면 노란색으로 크게, 별로면 회색으로 작게
@@ -1840,9 +1745,10 @@ class Game {
             ctx.strokeStyle = t === this.selected ? "#ffb300" : t.weapon.color;
             ctx.lineWidth = t === this.selected ? 3 : 2;
             ctx.beginPath();
-            ctx.roundRect(c.x, c.y, c.size, c.size, 8);
+            ctx.roundRect(c.x, c.y, c.w, c.size, 8);
             ctx.fill();
             ctx.stroke();
+            if (c.wide) this.drawBenchText(c, t);
             if (t.sprite) this.drawSprite(t.sprite, c.x + c.size / 2, c.y + c.size * 0.6, 0, t.animMs, c.size * 0.8);
             if (t.owned) {
                 ctx.font = `${Math.max(9, Math.round(c.size * 0.2))}px system-ui, sans-serif`;
@@ -1854,9 +1760,9 @@ class Game {
             this.tile = c.size / 1.4; // 레벨 글씨 크기를 카드에 맞춤
             this.drawLevel(c.x + c.size - 14, c.y + c.size - 9, t.level, t.stars);
             this.tile = prevTile;
-            this.drawMatchup(c.x + c.size - 9, c.y + 9, t.line, Math.max(10, c.size * 0.2));
+            this.drawMatchup(c.x + c.w - 9, c.y + 9, t.line, Math.max(10, c.size * 0.2)); // ▲▼: 카드 오른쪽 끝
         }
-        if (this.phase === "build" && !this.towers.some(t => t.slot >= 0)) {
+        if (this.phase === "build" && !this.towers.some(t => t.slot >= 0) && !this.infoTower()) {
             ctx.font = "bold 13px system-ui, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
@@ -1866,6 +1772,125 @@ class Game {
             ctx.strokeText(this.texts.place || "", this.viewW / 2, top - 6);
             ctx.fillText(this.texts.place || "", this.viewW / 2, top - 6);
         }
+    }
+
+    // 넓은 대기석 카드의 글씨: 이름(★) / 타입·기술 / 공격 모양·사거리
+    drawBenchText(c, t) {
+        const ctx = this.ctx, tx = this.texts;
+        const left = c.x + c.size + 2, right = c.x + c.w - 8;
+        const fs = Math.max(11, Math.round(c.size * 0.15));
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, c.y, right - left, c.size);
+        ctx.clip();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const rows = [c.y + c.size * 0.25, c.y + c.size * 0.52, c.y + c.size * 0.78];
+        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        ctx.fillStyle = t.isMega ? "#b8860b" : "#2b2b38";
+        ctx.fillText(`${t.def.name}${t.stars > 0 ? ` ★${t.stars}` : ""}`, left, rows[0]);
+        // 타입 색 점 + 기술 이름
+        ctx.fillStyle = t.weapon.color || "#888";
+        ctx.beginPath();
+        ctx.arc(left + fs * 0.4, rows[1], fs * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `bold ${fs}px system-ui, sans-serif`;
+        ctx.fillStyle = "#3a3a48";
+        const ail = t.ailment && t.ailmentChance > 0 ? `  ${tx[`ail.${t.ailment}`] || ""} ${Math.round(t.ailmentChance * 100)}%` : "";
+        ctx.fillText(t.weapon.name + ail, left + fs, rows[1]);
+        ctx.font = `${fs - 1}px system-ui, sans-serif`;
+        ctx.fillStyle = "#666";
+        const range = (tx.range || "{0}").replace("{0}", (Math.round(t.range * 10) / 10).toString());
+        ctx.fillText(`${tx[`kind.${t.kind}`] || t.kind} · ${range}`, left, rows[2]);
+        ctx.restore();
+    }
+
+    // 설명을 보여 줄 포켓몬: 고른 포켓몬, 없으면 마우스를 올린 포켓몬 (끄는 중에는 맵을 가리지 않게 숨김)
+    infoTower() {
+        if (this.drag?.moved) return null;
+        if (this.selected && this.towers.includes(this.selected)) return this.selected;
+        if (!this.hover || this.drag) return null;
+        return this.towerUnder(this.hover.x, this.hover.y);
+    }
+
+    // 포켓몬 설명 상자 (대기석 바로 위): 이름·★ / 타입·기술·공격 모양·사거리·상태이상 / 공격 모양 설명
+    drawInfo() {
+        const t = this.infoTower();
+        if (!t) return;
+        const ctx = this.ctx, tx = this.texts;
+        const line = this.setup.lines[t.line];
+        const fs = Math.round(Math.min(16, Math.max(12, this.benchH * 0.13)));
+        const pad = Math.round(fs * 0.8), gap = Math.round(fs * 0.45);
+        let title = `${t.def.name}${t.stars > 0 ? ` ★${t.stars}` : ""}${t.isMega ? " 💎" : ""}${t.owned ? " 📘" : ""}`;
+        const typeName = tx[`type.${t.weapon.type}`] || t.weapon.type;
+        const parts = [
+            t.weapon.name,
+            tx[`kind.${t.kind}`] || t.kind,
+            (tx.range || "{0}").replace("{0}", (Math.round(t.range * 10) / 10).toString()),
+        ];
+        const ail = t.ailment && t.ailmentChance > 0 ? `${tx[`ail.${t.ailment}`] || t.ailment} ${Math.round(t.ailmentChance * 100)}%` : "";
+        let detail = [...parts, ail].filter(Boolean).join(" · ");
+        const desc = tx[`desc.${t.kind}`] || "";
+
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        ctx.font = `bold ${fs - 1}px system-ui, sans-serif`;
+        const pillW = ctx.measureText(typeName).width + fs;
+        ctx.font = `${fs}px system-ui, sans-serif`;
+        const maxW = Math.min(this.viewW - 16, Math.max(320, fs * 34));
+        // 좁은 화면에서 둘째 줄이 넘치면 상태이상은 이름 줄로 옮깁니다.
+        if (ail && pillW + gap + ctx.measureText(detail).width > maxW - pad * 2) {
+            detail = parts.join(" · ");
+            title += ` · ${ail}`;
+        }
+        const wDetail = pillW + gap + ctx.measureText(detail).width;
+        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        const wTitle = ctx.measureText(title).width;
+        ctx.font = `${fs}px system-ui, sans-serif`;
+        const wDesc = Math.min(ctx.measureText(desc).width, maxW - pad * 2);
+        const w = Math.min(maxW, Math.max(wTitle, wDetail, wDesc) + pad * 2);
+        const rowH = Math.round(fs * 1.6);
+        const h = rowH * (desc ? 3 : 2) + pad;
+        const x = Math.round((this.viewW - w) / 2), y = Math.round(this.viewH - this.benchH - h - 6);
+
+        ctx.fillStyle = "rgb(20 24 40 / 90%)";
+        ctx.strokeStyle = t.weapon.color || "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + pad / 2, y, w - pad, h);
+        ctx.clip();
+        let cy = y + pad / 2 + rowH / 2;
+        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        ctx.fillStyle = t.isMega ? "#ffe082" : "#fff";
+        ctx.fillText(title, x + pad, cy);
+
+        cy += rowH;
+        ctx.font = `bold ${fs - 1}px system-ui, sans-serif`;
+        ctx.fillStyle = t.weapon.color || "#888";
+        ctx.beginPath();
+        ctx.roundRect(x + pad, cy - fs * 0.7, pillW, fs * 1.4, fs * 0.7);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.strokeStyle = "rgb(0 0 0 / 45%)";
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(typeName, x + pad + fs / 2, cy);
+        ctx.fillText(typeName, x + pad + fs / 2, cy);
+        ctx.font = `${fs}px system-ui, sans-serif`;
+        ctx.fillStyle = "#e8ecf8";
+        ctx.fillText(detail, x + pad + pillW + gap, cy);
+
+        if (desc) {
+            cy += rowH;
+            ctx.fillStyle = "rgb(255 255 255 / 72%)";
+            ctx.fillText(desc, x + pad, cy);
+        }
+        ctx.restore();
     }
 
     drawBanner() {

@@ -301,7 +301,6 @@ public sealed partial class PokemonState
             _isCounterReady = false;
 
             int hits = BattleCalculator.RollHitCount(playerSkill, rand), landed = 0, dealt = 0;
-            int attackAnim = AttackAnimationFor(playerSkill, hits);
             while (landed < hits && EnemyHp > 0)
             {
                 bool crit = BattleCalculator.RollCrit(playerSkill, rand);
@@ -315,11 +314,10 @@ public sealed partial class PokemonState
                 damage = Math.Max(1, damage);
 
                 // 공격 모션 → 이펙트 → 체력 감소 순서 (연속 공격은 타격마다)
-                PlayBattleMotion(attackAnim, 15);
-                await PlaySkillFxAsync(playerSkill, targetIsEnemy: true);
+                await PlayAttackFxAsync(playerSkill, hits, targetIsEnemy: true);
 
                 IsEnemyTakingDamage = true;
-                PlayHitPfx(playerSkill, targetIsEnemy: true, crit, typeMultiplier);
+                PlayHitFx(playerSkill, targetIsEnemy: true, crit, typeMultiplier);
                 dealt += Math.Min(damage, EnemyHp);
                 EnemyHp = Math.Max(0, EnemyHp - damage);
                 _enemyHitBy = playerSkill;
@@ -537,7 +535,6 @@ public sealed partial class PokemonState
             }
 
             int hits = BattleCalculator.RollHitCount(enemySkill, rand), landed = 0, dealt = 0;
-            int attackAnim = AttackAnimationFor(enemySkill, hits);
             while (landed < hits && PlayerHp > 0)
             {
                 bool crit = BattleCalculator.RollCrit(enemySkill, rand);
@@ -549,11 +546,10 @@ public sealed partial class PokemonState
                 int enemyDamage = Math.Max(1, BattleCalculator.RawDamage(EnemyLevel, (int)enemyCombatAtk, (int)myCombatDef, typeMultiplier, stabMultiplier, BattleCalculator.BurnMultiplier(enemySkill.Category, EnemyAilment), crit, PowerOf(enemySkill, userIsPlayer: false)));
 
                 // 공격 모션 → 이펙트 → 체력 감소 순서 (연속 공격은 타격마다)
-                _enemyTempActionId = attackAnim; _enemyTempActionTimer = 15; UpdateEnemyAnimation(attackAnim);
-                await PlaySkillFxAsync(enemySkill, targetIsEnemy: false);
+                await PlayAttackFxAsync(enemySkill, hits, targetIsEnemy: false);
 
                 IsPlayerTakingDamage = true;
-                PlayHitPfx(enemySkill, targetIsEnemy: false, crit, typeMultiplier);
+                PlayHitFx(enemySkill, targetIsEnemy: false, crit, typeMultiplier);
                 dealt += Math.Min(enemyDamage, PlayerHp);
                 PlayerHp = Math.Max(0, PlayerHp - enemyDamage);
                 _playerHitBy = enemySkill;
@@ -763,10 +759,6 @@ public sealed partial class PokemonState
     }
 
     private const int CHARGE_ANIM_TICKS = 40; // 모으는 메시지가 보이는 1.3초 동안 (33ms 단위)
-
-    // 공격 모션: 연속 공격은 연속 모션, 물리는 공격, 특수는 발사 (대부분의 스프라이트에 있는 모션만 씁니다)
-    private static int AttackAnimationFor(SkillInfo skill, int hits) =>
-        hits > 1 ? PokemonAnim.DOUBLE : skill.Category == SkillCategory.Special ? PokemonAnim.SHOOT : PokemonAnim.ATTACK;
 
     // 모으기/숨기 기술의 첫 턴이면 준비만 하고 true, 둘째 턴이면 상태를 풀고 false
     private async Task<bool> StartChargeAsync(SkillInfo skill, bool userIsPlayer, string who)

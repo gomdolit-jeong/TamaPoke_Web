@@ -15,7 +15,7 @@ public sealed record SurvivalForm(int SpeciesId, string Name, SurvivalSprite? Wa
 // 기술 하나 = 무기 하나. Kind는 공격 모양(bolt, spray, slash, nova, orbit, chain, aura), Type은 효과 그림(fx_shot_{type}.png)입니다.
 // Name은 화면 오른쪽 기술 목록에 보일 기술 이름입니다.
 // SameType: 내 타입 기술인지, MovePower: 원래 기술 위력 (특성 효과 적응력·테크니션에 씀)
-// Fx: 기술 효과 그림 (wwwroot/pfx, SurvivalRules.FxFor). 같은 모양이라도 기술마다 다르게 보입니다.
+// Fx: 기술 효과 그림 (js/survival-scenes.js, SurvivalRules.FxFor). 같은 모양이라도 기술마다 다르게 보입니다.
 // Crit: 원작 급소 랭크 (0 보통, 1 급소에 잘 맞는 기술, 3 이상 반드시 급소)
 public sealed record SurvivalWeapon(int SkillId, string Kind, string Type, string Color, double Power, double Cooldown, int Extra, bool Slow, string Name,
     bool SameType = false, int MovePower = 0, string Fx = "", int Crit = 0);
@@ -347,8 +347,8 @@ public static class SurvivalRules
     static readonly System.Text.RegularExpressions.Regex NOVA_WORDS = new(
         @"\b(Quake|Earthquake|Explosion|Eruption|Burst|Shockwave)\b");
 
-    // FxFor에 더해 새 pixelfx 효과를 고릅니다. 서바이벌과 배틀(PokemonState.BattleFx.cs)이 같이 씁니다.
-    // 파도타기류(s_wave)는 서바이벌에서만 위에서 본 파도(s_surf)로 바꿔 그립니다. (survival.js)
+    // FxFor에 더해 기술 이름과 타입에 맞는 효과를 더 고릅니다. 서바이벌과 디펜스가 같이 쓰고,
+    // 그림은 포켓몬과 점 크기가 같은 도트 그림입니다. (survival-scenes.js의 PICTURES가 효과 이름을 그림으로 잇습니다)
     // 섀도볼류는 검은 구슬, 오물폭탄·에너지볼류는 마법 구슬, 눈보라·바람 기술은 회오리 탄, 독 공격 오라는 독가스, 풀 채찍은 덩굴,
     // 에스퍼·페어리 충격파는 안으로 빨려들었다 터지는 폭발.
     public static string SurvivalFxFor(SkillInfo skill, string kind)
@@ -374,7 +374,6 @@ public static class SurvivalRules
     }
 
     // 효과 그림: 기술 이름에 맞는 그림을 먼저 고르고, 없으면 모양과 타입으로 고릅니다.
-    // 그림은 회색이고 게임에서 기술 타입 색을 곱합니다. (tools/make_pfx_sheets.js)
     public static string FxFor(SkillInfo skill, string kind)
     {
         string name = skill.NameEn ?? "";

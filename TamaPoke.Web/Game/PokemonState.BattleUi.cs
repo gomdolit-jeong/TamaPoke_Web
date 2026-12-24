@@ -103,18 +103,10 @@ public sealed partial class PokemonState
     [JsonIgnore] public SkillInfo? RecommendedSkill2 { get; private set; }
     [JsonIgnore] public BattleFxFrame? BattleFx { get; private set; }
 
-    // pixelfx 효과 (타격 불꽃, 급소, 기절 연기, 포획 빛). 기존 기술 그림 위에 겹쳐 그립니다.
-    [JsonIgnore] public List<BattlePfx> BattlePfxList { get; } = [];
-    [JsonIgnore] public double BattleClockMs { get; private set; }
-    // 흔들림·멈춤·밀림은 실제 시간(_battleRealMs)으로 잽니다. (멈춘 동안에는 배틀 시계가 서 있으므로)
-    [JsonIgnore] public bool IsBattleShaking => _battleRealMs < _shakeUntilMs;
-    [JsonIgnore] public double BattleShakePx { get; private set; } = DEFAULT_SHAKE_PX;
+    // 화면 흔들림과 맞은 쪽 밀림에 쓰는 배틀 시계 (Update에서 진행)
+    private double _battleMs;
+    [JsonIgnore] public bool IsBattleShaking => _battleMs < _shakeUntilMs;
     private double _shakeUntilMs;
-    private double _battleRealMs;
-    private double _freezeUntilMs;
-    private const double DEFAULT_SHAKE_PX = 3;
-    private const double SHAKE_PX_PER_AMP = 1.5;  // pixelfx 흔들림 1 = 화면 1.5px
-    private const double PUSH_PX_PER_UNIT = 4;    // pixelfx 밀림 1 = 화면 4px
     private const double PUSH_OUT_MS = 60, PUSH_BACK_MS = 320;
 
     // 맞은 쪽이 밀려났다가 돌아오는 거리 (배틀 화면 px). 배틀 화면이 스프라이트를 이만큼 옮겨 그립니다.
@@ -122,43 +114,24 @@ public sealed partial class PokemonState
     [JsonIgnore] public (double X, double Y) PlayerPush => PushAt(_playerPush);
     private (double Dx, double Dy, double StartMs) _enemyPush, _playerPush;
 
-    // 아직 오지 않은 타격 (배틀 시계 기준 시각, 타격, 맞는 쪽이 상대인지)
-    private readonly List<(double AtMs, PfxHit Hit, bool TargetIsEnemy)> _pendingHits = [];
-
     private (double X, double Y) PushAt((double Dx, double Dy, double StartMs) push)
     {
-        double t = _battleRealMs - push.StartMs;
+        double t = _battleMs - push.StartMs;
         if (push.StartMs <= 0 || t < 0 || t > PUSH_OUT_MS + PUSH_BACK_MS) return (0, 0);
         double k = t < PUSH_OUT_MS ? t / PUSH_OUT_MS : 1 - (t - PUSH_OUT_MS) / PUSH_BACK_MS;
         k = k * k * (3 - 2 * k);
         return (push.Dx * k, push.Dy * k);
     }
 
-    private void Shake(double ms, double px)
-    {
-        _shakeUntilMs = Math.Max(_shakeUntilMs, _battleRealMs + ms);
-        BattleShakePx = px;
-    }
+    private void Shake(double ms) => _shakeUntilMs = Math.Max(_shakeUntilMs, _battleMs + ms);
 
-    // 효과 name을 배틀 시계 startMs에 speed 배속으로 틀었을 때의 타격들을 걸어 둡니다. 모든 멈춤 시간(ms)을 돌려줍니다.
-    private double QueueActHits(string name, bool targetIsEnemy, double startMs, double speed)
+    // 맞은 쪽을 쓴 쪽 반대 방향으로 px만큼 밀어냅니다.
+    private void Push(bool targetIsEnemy, double px)
     {
-        if (!PfxActs.All.TryGetValue(name, out var hits)) return 0;
-        foreach (var hit in hits) _pendingHits.Add((startMs + hit.T * 1000 / speed, hit, targetIsEnemy));
-        return hits.Sum(h => h.Stop) * 1000;
-    }
-
-    private void ApplyActHit(PfxHit hit, bool targetIsEnemy)
-    {
-        if (hit.Stop > 0) _freezeUntilMs = Math.Max(_freezeUntilMs, _battleRealMs + hit.Stop * 1000);
-        if (hit.Shake > 0) Shake(hit.Shake * 1000, hit.Amp * SHAKE_PX_PER_AMP);
-        if (!hit.Target || hit.Push == 0) return;
-        // 쓴 쪽에서 맞은 쪽 방향으로 밀려납니다.
         var (fx, fy) = FxCenter(!targetIsEnemy);
         var (tx, ty) = FxCenter(targetIsEnemy);
-        double dx = tx - fx, dy = ty - fy, dist = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
-        double px = Math.Abs(hit.Push) * PUSH_PX_PER_UNIT;
-        var push = (dx / dist * px, dy / dist * px, _battleRealMs);
+        double dx = tx - fx, dy = ty - fy, dist = Math.Sqrt(dx * dx + dy * dy);
+        var push = (dx / dist * px, dy / dist * px, _battleMs);
         if (targetIsEnemy) _enemyPush = push; else _playerPush = push;
     }
     [JsonIgnore] public bool IsBallVisible { get; private set; }
@@ -170,7 +143,7 @@ public sealed partial class PokemonState
     [JsonIgnore] public string EnemyBasePath => $"{EnemySpeciesId:D4}";
     [JsonIgnore] public bool IsEnemyShiny { get; private set; }
     [JsonIgnore] private string EnemyBattleName => IsGymBattle || IsArenaBattle ? EnemyName : L.F("battle.wildName", EnemyName);
-    [JsonIgnore] public int EnemyCurrentAction => _enemyTempActionId == PokemonAnim.FAINT || _enemyTempActionTimer > 0 ? _enemyTempActionId : PokemonAnim.IDLE;
+    [JsonIgnore] public int EnemyCurrentAction => _enemyTempActionId is PokemonAnim.FAINT or PokemonAnim.FAINTED || _enemyTempActionTimer > 0 ? _enemyTempActionId : PokemonAnim.IDLE;
     [JsonIgnore] public int EnemyRow => BATTLE_ENEMY_ROW;
     [JsonIgnore] public bool IsMainMenuVisible => !IsCatchOffered && !IsBattleResolved && !IsAttackMenuOpen && !IsBattleInventoryOpen && IsPlayerTurn;
     [JsonIgnore] public bool IsAttackMenuVisible => !IsCatchOffered && !IsBattleResolved && IsAttackMenuOpen && !IsBattleInventoryOpen && IsPlayerTurn;
@@ -217,7 +190,7 @@ public sealed partial class PokemonState
         if (targetIsEnemy)
         {
             if (_enemyTempActionId == PokemonAnim.FAINT) return; // 이미 쓰러진 모션 중이면 연기도 다시 내지 않음
-            if (fainted) AddBattlePfx("poof", ENEMY_CENTER_X, ENEMY_CENTER_Y + 28, 0.8, delayMs: 600); // 상대가 쓰러지면 연기
+            if (fainted) _ = PlaySceneAsync("poof", "normal", atEnemy: true, delayMs: 600); // 상대가 쓰러지면 연기
             _enemyTempActionTimer = fainted ? 0 : HIT_MOTION_TICKS;
             UpdateEnemyAnimation(motion);
         }
@@ -325,21 +298,12 @@ public sealed partial class PokemonState
         IsBattleOpen = false;
         BattleMessage = "";
         BattleFx = null;
-        BattlePfxList.Clear();
-        _pendingHits.Clear();
         _enemyPush = _playerPush = default;
         IsBallVisible = false;
         NeedsSave = true;
     }
 
-    // 기술 이펙트: 서바이벌과 같은 기술별 효과(PokemonState.BattleFx.cs). 효과 시트를 못 그리면 예전 이펙트로 대신합니다.
-    private async Task PlaySkillFxAsync(SkillInfo skill, bool targetIsEnemy)
-    {
-        if (await PlayMoveFxAsync(skill, targetIsEnemy)) return;
-        await PlayLegacySkillFxAsync(skill, targetIsEnemy);
-    }
-
-    // 예전 이펙트: 특수 기술은 쓴 쪽에서 날아가서 터지고, 나머지는 맞는 쪽에서 바로 터집니다.
+    // 예전 이펙트 (도트 효과를 못 그릴 때): 특수 기술은 쓴 쪽에서 날아가서 터지고, 나머지는 맞는 쪽에서 바로 터집니다.
     private async Task PlayLegacySkillFxAsync(SkillInfo skill, bool targetIsEnemy)
     {
         string type = skill.Type.ToString().ToLowerInvariant();
@@ -356,60 +320,6 @@ public sealed partial class PokemonState
             }
         }
         await PlayBurstAsync($"fx_skill_{type}.png", targetIsEnemy);
-    }
-
-    // 배틀 시계를 진행하고 끝난 효과를 지웁니다. (Update에서 배틀 중에 부릅니다)
-    // 맞는 순간 잠깐 멈추는 동안(pixelfx의 hit stop)은 배틀 시계가 서서 효과도 멈춥니다.
-    private void UpdateBattlePfx(double ms)
-    {
-        _battleRealMs += ms;
-        if (_battleRealMs < _freezeUntilMs) return;
-        BattleClockMs += ms;
-        for (int i = 0; i < _pendingHits.Count; i++)
-        {
-            var (at, hit, targetIsEnemy) = _pendingHits[i];
-            if (BattleClockMs < at) continue;
-            _pendingHits.RemoveAt(i--);
-            ApplyActHit(hit, targetIsEnemy);
-            if (_battleRealMs < _freezeUntilMs) break; // 멈춘 동안에는 다음 타격을 미룹니다.
-        }
-        BattlePfxList.RemoveAll(fx => fx.IsDone(BattleClockMs));
-    }
-
-    private const int MAX_BATTLE_PFX = 12;
-
-    private void AddBattlePfx(string name, double x, double y, double scale, bool flip = false, double angleDeg = 0, double speed = 1, double delayMs = 0,
-        string? image = null, double vx = 0, double vy = 0, double lifeMs = 0, double cut = 1)
-    {
-        if (!PfxSheets.All.ContainsKey(name) || BattlePfxList.Count >= MAX_BATTLE_PFX) return;
-        BattlePfxList.Add(new BattlePfx(name, x, y, scale, flip, angleDeg, speed, BattleClockMs + delayMs, image, vx, vy, lifeMs, cut));
-    }
-
-    // 맞았을 때: 타입 색 타격 불꽃이 공격 방향으로 튀고, 급소면 급소 효과, 급소나 효과가 굉장하면 화면이 흔들립니다.
-    private void PlayHitPfx(SkillInfo skill, bool targetIsEnemy, bool crit, double typeMultiplier)
-    {
-        var (fromX, fromY) = FxCenter(!targetIsEnemy);
-        var (x, y) = FxCenter(targetIsEnemy);
-        double angle = Math.Atan2(y - fromY, x - fromX) * 180 / Math.PI;
-        string type = skill.Type.ToString().ToLowerInvariant();
-        double scale = targetIsEnemy ? 0.9 : 1.2;
-        AddBattlePfx($"hit_{type}", x, y, scale, angleDeg: angle);
-        if (crit) AddBattlePfx("crit", x, y, scale * 0.8, angleDeg: angle);
-        if (crit || typeMultiplier > 1) Shake(crit ? 320 : 220, DEFAULT_SHAKE_PX);
-    }
-
-    // 능력치 오르내림과 기 모으기: pixelfx 효과(PokemonState.BattleFx.cs)를 먼저 쓰고, 그림을 못 구하면 예전 이펙트로 대신합니다.
-    private async Task PlayStatFxAsync(bool rose, bool targetIsEnemy)
-    {
-        if (await PlayStatPfxAsync(rose, targetIsEnemy)) return;
-        await PlayBurstAsync(rose ? "fx_stat_up.png" : "fx_stat_down.png", targetIsEnemy);
-    }
-
-    private async Task PlayChargeFxAsync(SkillInfo skill, bool userIsPlayer)
-    {
-        if (await PlayChargePfxAsync(skill, userIsPlayer)) return;
-        string image = $"fx_charge_{skill.Type.ToString().ToLowerInvariant()}.png";
-        for (int i = 0; i < CHARGE_FX_LOOPS; i++) await PlayBurstAsync(image, targetIsEnemy: !userIsPlayer);
     }
 
     private async Task PlayBurstAsync(string image, bool targetIsEnemy)
@@ -557,7 +467,7 @@ public sealed partial class PokemonState
                 Skills = (int[])EnemySkills.Clone(),
             });
 
-            AddBattlePfx("levelup", ENEMY_CENTER_X, ENEMY_CENTER_Y + 28, 1.0);
+            _ = PlaySceneAsync("stars", "electric", atEnemy: true); // 볼에서 별이 튀어나옴
             BattleMessage = L.F(wasFull ? "battle.caught.full" : "battle.caught", EnemyName);
             await Task.Delay(wasFull ? 2500 : 2000);
             await ProcessWildBattleRewardsAsync();
@@ -641,6 +551,7 @@ public sealed partial class PokemonState
         }
 
         BattleMessage = L.T("battle.askCatch");
+        UpdateEnemyAnimation(PokemonAnim.FAINTED); // 쓰러지며 땅 아래로 사라진 포켓몬도 볼을 던질 수 있게 다시 보입니다.
         IsCatchOffered = true;
     }
 

@@ -240,7 +240,7 @@ public sealed partial class PokemonState
         if (IsBattleOpen)
         {
             UpdateEnemyMotion(Math.Min(elapsedMs, MAX_MOTION_STEP_MS));
-            UpdateBattlePfx(Math.Min(elapsedMs, MAX_MOTION_STEP_MS));
+            _battleMs += Math.Min(elapsedMs, MAX_MOTION_STEP_MS);
             return;
         }
         if (IsCeremony)

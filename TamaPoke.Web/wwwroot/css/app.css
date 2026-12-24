@@ -1067,14 +1067,16 @@ code {
     height: 28px;
 }
 
-/* 좌표가 포켓몬의 중심이 되도록 넉넉한 칸의 가운데에 놓습니다. */
+/* 좌표가 포켓몬이 서 있는 자리(그림 칸의 가운데)가 되도록 넉넉한 칸의 가운데에 놓습니다.
+   grid로 두면 이 칸보다 큰 그림이 위에 붙어서 가운데가 어긋납니다. (큰 포켓몬의 때리는 모션) */
 .battle-sprite {
     position: absolute;
     width: 240px;
     height: 240px;
     margin: -120px 0 0 -120px;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     pointer-events: none;
 }
 
@@ -1090,6 +1092,24 @@ code {
 
 .battle-sprite .sprite {
     flex: none;
+    position: relative; /* 큰 포켓몬을 화면 안으로 옮길 때 left, top을 씁니다. (AnimatedSprite의 FitArea) */
+}
+
+/* 기절 그림이 없는 포켓몬: 예전 본가처럼 땅 아래로 내려가며 사라집니다. 맞아서 깜빡이는 동안(0.4초)은 기다립니다.
+   한 점씩 내려가고, 내려간 만큼 아래를 잘라서 땅 아래로는 보이지 않습니다. (거리는 AnimatedSprite의 SinkStyle) */
+.sprite.is-sinking {
+    animation: sprite-sink calc(var(--sink-dots) * 10ms) steps(var(--sink-dots)) 0.4s both;
+}
+
+@keyframes sprite-sink {
+    from { translate: 0 0; clip-path: inset(0 0 var(--below) 0); }
+    to { translate: 0 var(--sink); clip-path: inset(0 0 calc(var(--below) + var(--sink)) 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sprite.is-sinking {
+        animation-duration: 0.01s;
+    }
 }
 
 .battle-sprite.is-hit {
@@ -4160,11 +4180,11 @@ nav.pet-menu .menu-arena {
         margin: 0.25rem 0 0;
     }
 
-/* 배틀 pixelfx 효과와 화면 흔들림 */
-.battle-pfx {
+/* 배틀 도트 효과(js/battle-dots.js)와 화면 흔들림. 포켓몬 위, 체력 칸 아래에 그립니다. */
+.battle-dots {
     position: absolute;
-    z-index: 3;
-    background-repeat: no-repeat;
+    z-index: 2;
+    inset: 0;
     image-rendering: pixelated;
     pointer-events: none;
 }
@@ -4173,12 +4193,11 @@ nav.pet-menu .menu-arena {
     animation: battle-shake 0.08s linear infinite;
 }
 
-/* 흔들리는 세기(--shake)는 효과마다 다릅니다. (pixelfx 타격의 amp) */
 @keyframes battle-shake {
     0% { transform: translate(0, 0); }
-    25% { transform: translate(calc(var(--shake, 3px) * -1), calc(var(--shake, 3px) * 0.33)); }
-    50% { transform: translate(calc(var(--shake, 3px) * 0.67), calc(var(--shake, 3px) * -0.67)); }
-    75% { transform: translate(calc(var(--shake, 3px) * -0.33), calc(var(--shake, 3px) * 0.67)); }
+    25% { transform: translate(-3px, 1px); }
+    50% { transform: translate(2px, -2px); }
+    75% { transform: translate(-1px, 2px); }
     100% { transform: translate(0, 0); }
 }
 

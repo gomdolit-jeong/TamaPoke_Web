@@ -99,78 +99,16 @@ const COOLDOWN = { bolt: 900, spray: 1300, slash: 950, nova: 2400, orbit: 0, cha
 // 연쇄 번개: 옮겨 갈 때 데미지 배수(예전 0.85)와 옮겨 가는 거리(예전 85)
 const CHAIN = { falloff: 1, range: 100 };
 
-// pixelfx(MIT, https://github.com/patch-gg/pixelfx)로 미리 그려 둔 효과 시트 (wwwroot/pfx).
-// fw x fh 프레임이 가로로 이어져 있고, (ox, oy)가 효과의 기준점입니다.
-const PFX = {"w_bolt":{"fw":114,"fh":51,"frames":16,"fps":20,"ox":91,"oy":25},"w_spray":{"fw":146,"fh":101,"frames":23,"fps":15,"ox":12,"oy":66},"w_slash":{"fw":66,"fh":56,"frames":18,"fps":20,"ox":5,"oy":46},"w_orbit":{"fw":78,"fh":100,"frames":36,"fps":12,"ox":39,"oy":92},"w_chain":{"fw":114,"fh":76,"frames":18,"fps":20,"ox":76,"oy":38},"w_aura":{"fw":112,"fh":81,"frames":48,"fps":12,"ox":56,"oy":61},"nova":{"fw":158,"fh":144,"frames":27,"fps":15,"ox":83,"oy":118},"poof":{"fw":82,"fh":74,"frames":24,"fps":15,"ox":37,"oy":62},"crit":{"fw":160,"fh":94,"frames":27,"fps":30,"ox":64,"oy":64},"levelup":{"fw":73,"fh":81,"frames":27,"fps":20,"ox":34,"oy":78},"hit_normal":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_fire":{"fw":102,"fh":51,"frames":15,"fps":30,"ox":26,"oy":35},"hit_water":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_electric":{"fw":102,"fh":51,"frames":15,"fps":30,"ox":26,"oy":35},"hit_grass":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_ice":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_fighting":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_poison":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_ground":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_flying":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_psychic":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_bug":{"fw":100,"fh":51,"frames":15,"fps":30,"ox":24,"oy":35},"hit_rock":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_ghost":{"fw":100,"fh":51,"frames":15,"fps":30,"ox":24,"oy":35},"hit_dragon":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"hit_dark":{"fw":99,"fh":51,"frames":15,"fps":30,"ox":23,"oy":35},"hit_steel":{"fw":100,"fh":51,"frames":15,"fps":30,"ox":24,"oy":35},"hit_fairy":{"fw":101,"fh":51,"frames":15,"fps":30,"ox":25,"oy":35},"a_puddle":{"fw":100,"fh":55,"frames":40,"fps":10,"ox":50,"oy":41},"a_sun":{"fw":102,"fh":101,"frames":40,"fps":10,"ox":51,"oy":50},"a_whirl":{"fw":116,"fh":70,"frames":36,"fps":12,"ox":58,"oy":35},"b_arrow":{"fw":92,"fh":14,"frames":12,"fps":20,"ox":88,"oy":7},"b_disc":{"fw":92,"fh":48,"frames":10,"fps":20,"ox":72,"oy":24},"b_fireball":{"fw":122,"fh":56,"frames":18,"fps":15,"ox":98,"oy":28},"b_ice":{"fw":148,"fh":33,"frames":16,"fps":20,"ox":137,"oy":12},"b_laser":{"fw":95,"fh":27,"frames":10,"fps":20,"ox":83,"oy":13},"c_strike":{"fw":223,"fh":262,"frames":36,"fps":12,"ox":111,"oy":226},"n_dark":{"fw":246,"fh":240,"frames":38,"fps":10,"ox":123,"oy":201},"n_fire":{"fw":202,"fh":105,"frames":39,"fps":10,"ox":101,"oy":69},"n_frost":{"fw":248,"fh":122,"frames":41,"fps":12,"ox":125,"oy":90},"n_plasma":{"fw":199,"fh":186,"frames":26,"fps":15,"ox":101,"oy":93},"n_slam":{"fw":237,"fh":191,"frames":38,"fps":12,"ox":119,"oy":147},"n_feather":{"fw":138,"fh":131,"frames":45,"fps":15,"ox":66,"oy":48},"n_acid":{"fw":91,"fh":96,"frames":42,"fps":15,"ox":38,"oy":80},"o_ice":{"fw":48,"fh":74,"frames":36,"fps":12,"ox":24,"oy":66},"ch_spell":{"fw":107,"fh":83,"frames":32,"fps":20,"ox":43,"oy":77},"u_bless":{"fw":45,"fh":120,"frames":45,"fps":15,"ox":22,"oy":108},"n_psy":{"fw":168,"fh":165,"frames":33,"fps":20,"ox":83,"oy":80},"b_void":{"fw":128,"fh":136,"frames":32,"fps":10,"ox":64,"oy":126},"b_blizzard":{"fw":93,"fh":112,"frames":24,"fps":12,"ox":50,"oy":98},"b_twister":{"fw":153,"fh":161,"frames":24,"fps":12,"ox":80,"oy":152},"a_poison":{"fw":212,"fh":62,"frames":32,"fps":8,"ox":106,"oy":48},"sl_vine":{"fw":160,"fh":89,"frames":28,"fps":20,"ox":60,"oy":80},"s_surf":{"fw":180,"fh":137,"frames":19,"fps":20,"ox":14,"oy":68},"n_splash":{"fw":135,"fh":100,"frames":30,"fps":12,"ox":62,"oy":78},"n_thunder":{"fw":251,"fh":135,"frames":29,"fps":15,"ox":124,"oy":103},"o_arcane":{"fw":78,"fh":101,"frames":29,"fps":12,"ox":39,"oy":93},"o_flame":{"fw":74,"fh":96,"frames":29,"fps":12,"ox":37,"oy":86},"o_leaf":{"fw":97,"fh":90,"frames":29,"fps":12,"ox":48,"oy":83},"s_flame":{"fw":177,"fh":93,"frames":24,"fps":15,"ox":30,"oy":58},"s_frost":{"fw":166,"fh":52,"frames":18,"fps":15,"ox":12,"oy":25},"s_jet":{"fw":182,"fh":58,"frames":15,"fps":15,"ox":14,"oy":18},"sl_double":{"fw":85,"fh":105,"frames":16,"fps":20,"ox":2,"oy":89},"sl_hammer":{"fw":161,"fh":100,"frames":24,"fps":12,"ox":58,"oy":80},"sl_punch":{"fw":117,"fh":107,"frames":17,"fps":20,"ox":46,"oy":106},"sl_scythe":{"fw":122,"fh":63,"frames":25,"fps":12,"ox":54,"oy":58},"sl_sword":{"fw":121,"fh":79,"frames":15,"fps":20,"ox":44,"oy":70},"sl_thrust":{"fw":137,"fh":64,"frames":15,"fps":20,"ox":4,"oy":52},"sl_whip":{"fw":153,"fh":60,"frames":17,"fps":20,"ox":-3,"oy":52},"sl_flurry":{"fw":103,"fh":85,"frames":19,"fps":20,"ox":15,"oy":69},"sl_spin":{"fw":186,"fh":88,"frames":16,"fps":20,"ox":82,"oy":68},"sl_cleave":{"fw":157,"fh":102,"frames":23,"fps":12,"ox":45,"oy":82},"h_spark":{"fw":113,"fh":58,"frames":15,"fps":30,"ox":25,"oy":45},"h_burst":{"fw":200,"fh":184,"frames":34,"fps":20,"ox":102,"oy":92},"h_blunt":{"fw":78,"fh":74,"frames":18,"fps":20,"ox":36,"oy":58},"h_parry":{"fw":164,"fh":90,"frames":20,"fps":20,"ox":86,"oy":75},"c_muzzle":{"fw":77,"fh":64,"frames":27,"fps":15,"ox":30,"oy":58},"a_heal":{"fw":224,"fh":107,"frames":29,"fps":10,"ox":112,"oy":75},"a_shield":{"fw":71,"fh":72,"frames":29,"fps":12,"ox":35,"oy":59},"a_field":{"fw":156,"fh":89,"frames":29,"fps":12,"ox":50,"oy":74},"a_hex":{"fw":136,"fh":128,"frames":42,"fps":10,"ox":68,"oy":112},"a_spore":{"fw":103,"fh":106,"frames":32,"fps":10,"ox":49,"oy":92},"st_rage":{"fw":53,"fh":58,"frames":14,"fps":12,"ox":26,"oy":54},"st_haste":{"fw":71,"fh":42,"frames":14,"fps":12,"ox":52,"oy":39},"st_sleep":{"fw":43,"fh":55,"frames":24,"fps":10,"ox":14,"oy":69},"st_confused":{"fw":48,"fh":37,"frames":24,"fps":10,"ox":24,"oy":68},"st_stunned":{"fw":51,"fh":33,"frames":20,"fps":10,"ox":26,"oy":56},"st_charmed":{"fw":42,"fh":60,"frames":24,"fps":10,"ox":21,"oy":67},"st_burning":{"fw":38,"fh":63,"frames":14,"fps":12,"ox":19,"oy":60},"st_bloom":{"fw":97,"fh":103,"frames":33,"fps":10,"ox":49,"oy":93}};
-const MAX_PFX = { crit: 8, cast: 6, hit: 24, poof: 40, nova: 8, levelup: 2, spray: 14, slash: 8, chain: 24 };
-
-// 기술 모양별 효과 시트 (회색, 게임에서 기술 타입 색을 곱함). 충격파는 nova를 씁니다.
 // 오라: 범위 안의 모든 적을 계속 때리므로 한 번의 데미지는 작게 둡니다.
 const AURA_TICK = 0.8;      // 몇 초마다 때리는지
 const AURA_SCALE = 0.3;     // 기술 데미지의 몇 배인지
 const AURA_MAX_POWER = 60;  // 독 공격 기술처럼 위력이 큰 기술도 이 이상은 세지지 않습니다.
 
-const WEAPON_PFX = { bolt: "w_bolt", spray: "w_spray", slash: "w_slash", nova: "nova", orbit: "w_orbit", chain: "w_chain", aura: "w_aura" };
-
-// 맞을 때 효과 (공격 모양마다)와 화면에서의 크기(px). 쏘는 순간 효과는 탄환만 (부채꼴은 물줄기·불길과 겹쳐서 뺌).
-const HIT_FX = { bolt: "h_burst", spray: "h_spark", slash: "h_spark", nova: "h_blunt", orbit: "h_parry", chain: "h_spark", aura: "h_spark" };
-const HIT_SIZE = { h_spark: 56, h_burst: 46, h_blunt: 40, h_parry: 52 };
-const CAST_FX = { bolt: "c_muzzle" };
-// 총구 그림은 뒷부분이 연기라서 앞부분(번쩍임)만 씁니다.
-const PFX_CUT = { c_muzzle: 0.35 };
-
-// 효과 그림 색: 회색 그림의 밝기를 타입마다 정한 8단계 색(어두운 색 → 밝은 색 → 흰색)으로 바꿉니다. (한 가지 색을 곱하는 것보다 풍성함)
-// 없는 타입은 기술 색에서 만듭니다. st_로 시작하는 그림(머리 위 상태 표시)은 원래 색 그대로 씁니다.
-const TYPE_RAMP = {
-    fire: ["#3a0800", "#7a1400", "#c2300a", "#e65100", "#ff8f1f", "#ffc23d", "#ffe98a", "#fffbe6"],
-    water: ["#061c44", "#0b3570", "#1559ad", "#1e78d6", "#4aa3f0", "#8dccff", "#c9ecff", "#ffffff"],
-    electric: ["#3a2600", "#745000", "#b88400", "#e0a800", "#ffd23c", "#ffe97a", "#fff6c2", "#ffffff"],
-    grass: ["#0c260f", "#1a4a1e", "#2b7030", "#388e3c", "#66bb4a", "#a5d86a", "#dcf5a8", "#ffffff"],
-    ice: ["#002e36", "#005c6a", "#008c9c", "#00acc1", "#4dd8e6", "#9cf0f5", "#dcfcff", "#ffffff"],
-    poison: ["#24082e", "#4a1060", "#6e1a8e", "#8e24aa", "#b45ccc", "#d699e6", "#f0d0f7", "#ffffff"],
-    psychic: ["#3a0418", "#700a30", "#a8124a", "#d81b60", "#f0568c", "#ff92b6", "#ffd0e0", "#ffffff"],
-    ghost: ["#140e24", "#2a1f48", "#433470", "#5e4b8b", "#8a74bf", "#b6a3e6", "#e0d6fa", "#ffffff"],
-    dragon: ["#0e0630", "#1e0e60", "#311a8c", "#4527a0", "#6f52d6", "#a08af0", "#d6ccff", "#ffffff"],
-    dark: ["#120e0a", "#261e18", "#3a2e24", "#4e3c30", "#7a6050", "#a88a76", "#d6c2b4", "#fff4ea"],
-    fairy: ["#3a0e26", "#6e1e48", "#9e3a6e", "#c2588f", "#e088b4", "#f5b6d4", "#ffe0ef", "#ffffff"],
-    fighting: ["#300606", "#600c0c", "#941a1a", "#c62828", "#e86050", "#f79a84", "#ffd2c4", "#ffffff"],
-    steel: ["#141c20", "#2a3a42", "#455a64", "#607d8b", "#8fa8b4", "#bccdd6", "#e4eef2", "#ffffff"],
-    ground: ["#2a1a06", "#50340e", "#7a5418", "#a1742a", "#c89a52", "#e2c286", "#f6e6c2", "#ffffff"],
-    rock: ["#221c0c", "#443818", "#6a5a28", "#8d7a3a", "#b4a064", "#d4c694", "#efe8cc", "#ffffff"],
-};
-
-// 판 시작할 때 효과를 그리는 데 쓰는 시간 한도(ms). 넘으면 남은 효과는 미리 뽑아 둔 시트로.
-const LIVE_FX_BUDGET_MS = 4000;
-
-function rampHex(type, color) {
-    return TYPE_RAMP[type] ?? rampOf(type, color).map(c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""));
-}
-
-function hexRgb(hex) { const v = parseInt(hex.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
-function rampOf(type, color) {
-    if (TYPE_RAMP[type]) return TYPE_RAMP[type].map(hexRgb);
-    const [r, g, b] = hexRgb(color ?? "#9e9e7e");
-    const mix = (k, to) => [r + (to - r) * k, g + (to - g) * k, b + (to - b) * k].map(Math.round);
-    return [mix(0.75, 0), mix(0.5, 0), mix(0.25, 0), [r, g, b], mix(0.3, 255), mix(0.55, 255), mix(0.8, 255), [255, 255, 255]];
-}
-
-// 베기 그림이 원래 향한 방향(라디안, 오른쪽 0, 위쪽이 음수). 쏘는 방향에서 이만큼 빼서 돌립니다. (방향별 미리보기로 맞춤)
-const SLASH_TURN = { w_slash: -0.8, sl_sword: -0.7, sl_punch: -1.1, sl_double: -0.6, sl_scythe: -1.57 };
-// 땅에 깔리거나 옆에서 본 베기 그림: 돌리지 않고 좌우만 뒤집습니다.
-const SLASH_FLAT = new Set(["sl_spin", "sl_hammer", "sl_cleave"]);
-
-// 기술 합체한 기술의 효과: 크기 배수, 같은 그림을 빛나게(가산 혼합) 한 번 더 겹치는 진하기
-const UNION_FX = { scale: 1.3, glow: 0.6 };
-
-// 옆에서 본 납작한 땅 효과는 세로로 늘려서 내 주변 범위(둥근 원)에 맞춥니다.
-const PFX_TALL = { n_slam: 2, a_puddle: 1.5, a_poison: 2.4, n_acid: 2.2 };
-
-// 돌리지 않고 가운데를 탄 자리에 두고 그리는 탄 그림과 화면에서의 크기(px): 둥근 구슬, 서 있는 회오리 (머리 방향이 없음)
-const ROUND_BOLT = { b_void: 44, b_blizzard: 34, b_twister: 38, o_arcane: 30 };
-
-// 기술마다 고른 효과 그림 (SurvivalRules.FxFor). 없으면 공격 모양의 기본 그림을 씁니다.
-// s_wave(파도타기류)는 서바이벌에서는 위에서 본 파도(s_surf)로 그립니다. (배틀은 물줄기와 물보라, PokemonState.BattleFx.cs)
-function fxOf(w) { return PFX[w.fx] || w.fx === "s_wave" ? w.fx : WEAPON_PFX[w.kind]; }
+// 효과: 포켓몬과 같은 점 크기의 도트 그림 (그림은 survival-scenes.js, 화면에 찍는 일은 survival-dots.js)
+const MAX_FX = { hit: 24, crit: 8, poof: 40, cast: 6, spray: 8, slash: 8, nova: 8, chain: 24, levelup: 2, boom: 16, pulse: 6, mote: 40 }; // 종류마다 함께 보이는 최대 개수
+const HIT_PICTURE = { bolt: "burst", spray: "hitSpark", slash: "hitSpark", nova: "hitBlunt", orbit: "hitRing", aura: "hitSpark" }; // 맞을 때 (연쇄 번개는 감전 그림이 대신함)
+const SHOT_R = 6, ORB_R = 8;  // 탄과 구슬의 크기(점)
+const UNION_SCALE = 1.3;      // 기술 합체한 기술의 탄·구슬·맞을 때 크기 배수. 범위에 맞춘 효과는 범위가 그대로라 테두리만 빛납니다.
 
 const PASSIVES = ["might", "swift", "vital", "haste", "magnet", "armor"];
 
@@ -319,38 +257,17 @@ class Game {
         }
 
         const files = new Set(["ui/icon_candy.png", "ui/icon_berry_red.png", "ui/icon_ball.png"]);
-        for (const weapon of setup.weapons) {
-            files.add(`ui/fx_shot_${weapon.type}.png`);
-            files.add(`ui/fx_skill_${weapon.type}.png`);
-        }
+        for (const weapon of setup.weapons) files.add(`ui/fx_shot_${weapon.type}.png`);
         for (const name of new Set(DECOR)) files.add(`walk/${name}.png`);
-        for (const name of ["nova", "poof", "levelup", "crit"]) files.add(`pfx/${name}.png`);
-        for (const weapon of setup.weapons) {
-            if (fxOf(weapon) === "s_wave") files.add("pfx/s_surf.png");
-            else if (fxOf(weapon)) files.add(`pfx/${fxOf(weapon)}.png`);
-        }
-        // 머리 위 상태 표시 오라는 발밑 마법진도 같이 그립니다.
-        if (setup.weapons.some(w => fxOf(w).startsWith("st_"))) files.add("pfx/w_aura.png");
-        for (const weapon of setup.weapons) {
-            files.add(`pfx/${HIT_FX[weapon.kind] ?? "h_spark"}.png`);
-            if (CAST_FX[weapon.kind]) files.add(`pfx/${CAST_FX[weapon.kind]}.png`);
-        }
-        files.add("pfx/h_spark.png");
         for (const file of files) jobs.push(loadImage(file).then(image => { this.images[file] = image; }));
 
-        // 준비 진행: 그림 받기 0~60%, 기술 효과 그리기 60~100%
+        // 준비 진행: 그림 받기 0~80%, 기술 효과 준비 80~100%
         let loaded = 0;
-        for (const job of jobs) job.then(() => this.reportLoad("images", 60 * ++loaded / jobs.length));
+        for (const job of jobs) job.then(() => this.reportLoad("images", 80 * ++loaded / jobs.length));
         await Promise.all(jobs);
-        // 범위에 맞춰 그리는 효과(부채꼴·베기·충격파)의 실제 길이를 미리 재 둡니다. (판 중에 처음 쏠 때 멈칫하지 않게)
-        for (const w of setup.weapons) {
-            if (!["spray", "slash", "nova"].includes(w.kind)) continue;
-            const name = fxOf(w);
-            if (name === "s_wave") { if (PFX.s_surf && this.images["pfx/s_surf.png"]) this.fxExtent("s_surf"); }
-            else if (PFX[name] && this.images[`pfx/${name}.png`]) this.fxExtent(name);
-        }
-        this.reportLoad("effects", 60);
-        await this.renderLiveSheets();
+        this.reportLoad("effects", 80);
+        await this.loadDots();
+        this.reportLoad("effects", 100);
         this.groundPattern = this.makeGroundPattern();
     }
 
@@ -363,34 +280,11 @@ class Game {
         this.dotnet?.invokeMethodAsync?.("OnLoadProgress", stage, p)?.catch?.(() => {});
     }
 
-    // 판을 시작할 때 이번 판 기술에 쓰는 효과만 pixelfx로 타입 색에 맞춰 그립니다. (wwwroot/js/pfx-runtime.js)
-    // 실패하거나 너무 오래 걸리면 남은 효과는 미리 뽑아 둔 회색 시트에 색을 입혀 씁니다. (tinted)
-    async renderLiveSheets() {
-        this.liveSheets = {};
-        let rt;
-        try { rt = await import("./pfx-runtime.js"); } catch { return; }
-        const started = performance.now();
-        const pairs = new Map();
-        const add = (name, w) => { if (w && rt.SPECS[name] && PFX[name]) pairs.set(`${name}|${w.type}`, [name, w]); };
-        for (const w of this.setup.weapons) {
-            const name = fxOf(w);
-            if (name === "s_wave") add("s_surf", w);
-            else if (name.startsWith("st_")) add("w_aura", w);
-            else add(name, w);
-            add(HIT_FX[w.kind] ?? "h_spark", w);
-            if (CAST_FX[w.kind]) add(CAST_FX[w.kind], w);
-        }
-        add("h_spark", this.setup.weapons[0]); // 대폭발 아이템·특성 반격의 맞을 때 효과
-        let done = 0;
-        for (const [key, [name, w]] of pairs) {
-            if (performance.now() - started > LIVE_FX_BUDGET_MS) break;
-            try {
-                const sheet = await rt.renderSheet(name, PFX[name], rt.paletteFor(rampHex(w.type, w.color)));
-                if (sheet) this.liveSheets[key] = sheet;
-            } catch { /* 미리 뽑아 둔 시트를 씁니다 */ }
-            this.reportLoad("effects", 60 + 40 * ++done / pairs.size);
-        }
-        this.liveMs = Math.round(performance.now() - started);
+    // 도트 효과를 받습니다. 그림은 쓸 때마다 한 장면씩 그려 모아 둡니다. (한 장면 0.1~0.3ms) 못 받으면 효과 없이 시작합니다.
+    async loadDots() {
+        try { this.dots = await import(`./survival-dots.js${new URL(import.meta.url).search}`); } catch { return; } // 이 파일과 같은 버전 꼬리(?v=)
+        this.ground = new this.dots.DotLayer(); // 포켓몬 아래 (오라)
+        this.air = new this.dots.DotLayer();    // 포켓몬 위
     }
 
     makeGroundPattern() {
@@ -428,7 +322,6 @@ class Game {
         this.gems = [];
         this.shots = [];
         this.effects = [];
-        this.pfx = [];
         this.novaTints = {};
         this.numbers = [];
         this.time = 0;
@@ -673,7 +566,7 @@ class Game {
         p.maxHp = next.maxHp * (1 + 0.15 * this.passives.vital) * this.traitHpMul;
         p.hp = Math.min(p.maxHp, ratio * p.maxHp + p.maxHp * 0.25);
         this.evolveBanner = 3;
-        this.addPfx("levelup", "levelup", p.x, p.y + 7, { scale: 1.4, speed: 0.9, follow: true });
+        this.addFx("levelup", "levelup", p.x, p.y + 4, { r: 24, pace: 0.8, follow: true });
         this.sound([[523, 90], [659, 90], [784, 90], [1047, 90], [1319, 260]]);
         this.checkEvolve();
     }
@@ -1072,7 +965,7 @@ class Game {
         w.evolved = true;
         const text = (this.setup.texts?.weaponEvolve ?? "{0}").replace("{0}", w.name ?? "");
         this.showBanner(text, "#ffd54f");
-        this.addPfx("levelup", "levelup", this.player.x, this.player.y + 7, { scale: 1.6, speed: 0.8, follow: true });
+        this.addFx("levelup", "levelup", this.player.x, this.player.y + 4, { r: 26, pace: 0.7, follow: true });
         this.sound([[523, 70], [784, 70], [1047, 70], [1568, 220]]);
     }
 
@@ -1111,7 +1004,7 @@ class Game {
         other.absorbedInto = main.index;
         const text = (this.setup.texts?.weaponUnion ?? "{0} + {1}").replace("{0}", main.name ?? "").replace("{1}", other.name ?? "");
         this.showBanner(text, "#80deea");
-        this.addPfx("levelup", "levelup", this.player.x, this.player.y + 7, { scale: 1.8, speed: 0.7, follow: true });
+        this.addFx("levelup", "levelup", this.player.x, this.player.y + 4, { r: 28, pace: 0.6, follow: true });
         this.sound([[523, 70], [659, 70], [784, 70], [1047, 70], [1568, 260]]);
     }
 
@@ -1164,18 +1057,8 @@ class Game {
             const angle = aim + (i - (count - 1) / 2) * 0.16;
             this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * 230, vy: Math.sin(angle) * 230, life: 1.3, pierce, radius: 5, hit: new Set(), size: 16 });
         }
-        this.castFlash(w, aim);
-    }
-
-    // 쏘는 순간 내 포켓몬 앞에서 작게 번쩍입니다. (탄환)
-    castFlash(w, aim) {
-        const name = CAST_FX[w.kind];
-        if (!name || !PFX[name]) return;
-        const left = Math.cos(aim) < 0;
-        this.addPfx(name, "cast", this.player.x + Math.cos(aim) * 12, this.player.y + Math.sin(aim) * 12 + 4, {
-            angle: left ? aim - Math.PI : aim, flip: left, scale: 26 / PFX[name].fw, speed: 1.6,
-            tint: w.type, color: w.color, follow: true, glow: w.united,
-        });
+        // 쏘는 순간 내 포켓몬 앞에서 작게 번쩍입니다.
+        this.addFx("cast", "cast", this.player.x + Math.cos(aim) * 13, this.player.y + Math.sin(aim) * 13 + 2, { type: w.type, angle: aim, follow: true, union: w.united });
     }
 
     fireSpray(w, aim) {
@@ -1187,42 +1070,15 @@ class Game {
             // 불꽃·물줄기는 앞의 적을 뚫고 지나갑니다. (Lv.3부터 2마리)
             this.shots.push({ w, x: this.player.x, y: this.player.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0.42 + this.lv(w) * 0.04, pierce: this.lv(w) >= 3 ? 2 : 1, radius: 5, hit: new Set(), size: 12, hidden: true });
         }
+        // 불꽃·물줄기가 실제로 닿는 거리(평균 속도 190 x 날아가는 시간)만큼 그립니다.
         const reach = 190 * (0.42 + this.lv(w) * 0.04);
-        // 포켓몬 몸과 겹치지 않게, 쏘는 방향으로 몸 바깥(16px 앞)에서 시작합니다.
-        const mouth = 16;
-        // 효과 끝이 불꽃·물줄기가 실제로 닿는 거리(reach)에서 끝나도록 그림의 실제 길이(fxExtent)로 크기를 정합니다.
-        const name = fxOf(w), v = this.shotVariant(w);
-        const opts = { tint: w.type, color: w.color, follow: true, glow: w.united, fit: true };
-        const turnOf = (o) => (v.mirror ? this.mirrorAcrossAim(o) : o);
-        if (name === "s_wave") {
-            // 파도(파도타기류): 위에서 내려다본 초승달 물결 벽이 부채꼴로 퍼지며 밀려가고 끝에서 부서집니다. (s_surf, 직접 만든 pixelfx 효과)
-            // 물살(탄)이 끝까지 날아가는 시간(약 0.55초)에 앞머리가 끝에 닿도록 1.1배로 재생합니다.
-            if (PFX.s_surf) this.addPfx("s_surf", "spray", this.player.x + Math.cos(aim) * mouth, this.player.y + Math.sin(aim) * mouth,
-                turnOf({ ...opts, angle: aim, scale: (reach - mouth) / this.fxExtent("s_surf").fwd, speed: 1.1 * v.pace }));
-        } else if (name === "w_spray") {
-            // 세 갈래: 불길이 실제 공격처럼 넓게 퍼집니다.
-            const len = this.fxExtent(name).fwd;
-            for (const off of [-0.34, 0, 0.34]) {
-                const a = aim + off + (off ? (Math.random() - 0.5) * 0.1 : 0); // 양옆 갈래는 쏠 때마다 조금씩 벌어짐이 다릅니다.
-                this.addPfx(name, "spray", this.player.x + Math.cos(a) * mouth, this.player.y + Math.sin(a) * mouth,
-                    turnOf({ ...opts, angle: a, scale: (reach - mouth) * (off ? 0.92 : 1) / len, speed: 2 * v.pace }));
-            }
-        } else {
-            // 한 줄기: 곧게 뻗습니다.
-            this.addPfx(name, "spray", this.player.x + Math.cos(aim) * mouth, this.player.y + Math.sin(aim) * mouth,
-                turnOf({ ...opts, angle: aim, scale: (reach - mouth) / this.fxExtent(name).fwd, speed: 2 * v.pace }));
-        }
+        this.addFx(this.dots?.pictureOf(w), "spray", this.player.x, this.player.y + 2, { type: w.type, r: reach, angle: aim, ...this.shotVariant(w), follow: true, union: w.united });
     }
 
     // 쏠 때마다 모양이 조금씩 달라지게: 기술마다 번갈아 뒤집고(mirror), 재생 속도를 ±10% 흔듭니다(pace).
     shotVariant(w) {
         w.shotNo = (w.shotNo ?? 0) + 1;
         return { mirror: w.shotNo % 2 === 0, pace: 0.9 + Math.random() * 0.2 };
-    }
-
-    // 돌려 그리는 효과를 공격 방향을 축으로 뒤집습니다. (반 바퀴 돌리고 좌우를 뒤집으면 같음)
-    mirrorAcrossAim(o) {
-        return { ...o, angle: (o.angle ?? 0) + Math.PI, flip: !o.flip };
     }
 
     fireSlash(w, aim) {
@@ -1235,19 +1091,8 @@ class Game {
                 diff = Math.atan2(Math.sin(diff), Math.cos(diff));
                 if (Math.abs(diff) <= half) this.damage(e, this.weaponDamage(w, e), w, 70);
             });
-            const left = Math.cos(angle) < 0;
-            const name = fxOf(w);
-            // 그림마다 원래 그려진 방향(SLASH_TURN)만큼 되돌려 공격 방향과 맞춥니다. 땅에 깔리는 그림(SLASH_FLAT)은 돌리지 않습니다.
-            // 뒤집어 그리기(좌우 반전 + 반대로 돌림)는 공격 방향을 축으로 뒤집은 모양입니다. 왼쪽을 볼 때는 그림이 거꾸로 서지 않게 뒤집어 그리고,
-            // 쏠 때마다 번갈아 반대쪽에서 휘두르도록 한 번씩 더 뒤집습니다. (뒤따르는 추가 베기도 한 번씩 바뀜)
-            const flat = SLASH_FLAT.has(name), turn = SLASH_TURN[name] ?? 0;
-            const mirrored = flat ? left : left !== (v.mirror !== !!back);
-            const drawAngle = flat ? 0 : mirrored ? angle - Math.PI + turn : angle - turn;
-            // 칼끝이 베기 범위(radius)에 닿게: 돌려 그리는 그림은 어느 방향이든 닿는 거리, 땅에 깔리는 그림은 좌우 폭으로 맞춥니다.
-            const ext = this.fxExtent(name);
-            this.addPfx(name, "slash", this.player.x, this.player.y + 4, {
-                angle: drawAngle, flip: mirrored, scale: radius / (flat ? ext.half : ext.rad), speed: 1.4 * v.pace, tint: w.type, color: w.color, follow: true, glow: w.united, fit: true,
-            });
+            // 쏠 때마다 번갈아 반대쪽에서 휘두릅니다. (뒤따르는 추가 베기도 한 번씩 바뀜)
+            this.addFx(this.dots?.pictureOf(w), "slash", this.player.x, this.player.y + 2, { type: w.type, r: radius, angle, mirror: v.mirror !== !!back, pace: v.pace, follow: true, union: w.united });
         };
         swing(aim, false);
         if (this.lv(w) >= 3) swing(aim + Math.PI, false);
@@ -1258,12 +1103,7 @@ class Game {
         // 화면 전체를 쓸지 않도록 범위와 데미지를 조금 낮게 둡니다. (Lv.5 반경 98)
         const radius = 53 + 9 * this.lv(w);
         this.near(this.player.x, this.player.y, radius, (e) => this.damage(e, this.weaponDamage(w, e) * 0.8 * (1 + 0.3 * w.extra), w, 160));
-        this.effects.push({ type: "nova", w, x: this.player.x, y: this.player.y, radius, life: 0.3, max: 0.3 });
-        const name = fxOf(w);
-        // 좌우 끝이 충격파 범위(radius)에 닿게 그림의 실제 좌우 폭으로 맞춥니다.
-        // 쏠 때마다 좌우를 번갈아 뒤집고 재생 속도를 조금씩 바꿉니다.
-        const v = this.shotVariant(w);
-        this.addPfx(name, "nova", this.player.x, this.player.y + 7, { scale: radius / this.fxExtent(name).half, speed: 2 * v.pace, flip: v.mirror, tint: w.type, color: w.color, follow: true, glow: w.united, fit: true });
+        this.addFx(this.dots?.pictureOf(w), "nova", this.player.x, this.player.y + 4, { type: w.type, r: radius, ...this.shotVariant(w), follow: true, union: w.united });
     }
 
     fireChain(w, first) {
@@ -1273,8 +1113,8 @@ class Game {
         const visited = new Set([first]);
         const points = [[this.player.x, this.player.y], [first.x, first.y]];
         this.damage(first, this.weaponDamage(w, first), w, 20);
-        const name = fxOf(w), scale = 51 / PFX[name].fw;
-        this.addPfx(name, "chain", first.x, first.y, { scale, speed: 1.5, tint: w.type, color: w.color, glow: w.united });
+        const zap = (e) => this.addFx(this.dots?.pictureOf(w), "chain", e.x, e.y, { type: w.type, union: w.united });
+        zap(first);
         let current = first;
         for (let i = 0; i < jumps; i++) {
             const next = this.nearest(current.x, current.y, CHAIN.range, visited);
@@ -1282,10 +1122,10 @@ class Game {
             visited.add(next);
             points.push([next.x, next.y]);
             this.damage(next, this.weaponDamage(w, next) * CHAIN.falloff, w, 20);
-            this.addPfx(name, "chain", next.x, next.y, { scale, speed: 1.5, tint: w.type, color: w.color, glow: w.united });
+            zap(next);
             current = next;
         }
-        this.effects.push({ type: "chain", w, points, life: 0.16, max: 0.16 });
+        this.effects.push({ points, type: w.type, seed: Math.floor(Math.random() * 99), t: 0, max: 0.2 }); // 적 사이를 잇는 번개
     }
 
     updateOrbit(w, dt) {
@@ -1317,14 +1157,11 @@ class Game {
             this.damage(e, this.weaponDamage(w, e) * scale, w, 0);
             e.slow = Math.max(e.slow, w.slow ? 1.2 : 0.4);
         });
-        // 때릴 때마다 바깥으로 퍼지는 고리와 위로 떠오르는 빛 알갱이
-        this.effects.push({ type: "auraPulse", w, radius: w.radius, life: 0.45, max: 0.45 });
-        for (let i = 0; i < 3 + this.lv(w); i++) {
+        // 때릴 때마다 바깥으로 퍼지는 고리와 위로 떠오르는 알갱이
+        this.addFx("pulse", "pulse", this.player.x, this.player.y + 4, { type: w.type, r: w.radius, follow: true, ground: true });
+        for (let i = 0; i < 2 + this.lv(w) / 2; i++) {
             const angle = Math.random() * Math.PI * 2, distance = Math.sqrt(Math.random()) * w.radius;
-            this.effects.push({
-                type: "mote", w, x: this.player.x + Math.cos(angle) * distance, y: this.player.y + Math.sin(angle) * distance * 0.8,
-                size: Math.random() < 0.3 ? 3 : 2, rise: 18 + Math.random() * 22, life: 0.7 + Math.random() * 0.4, max: 1.1,
-            });
+            this.addFx("mote", "mote", this.player.x + Math.cos(angle) * distance, this.player.y + Math.sin(angle) * distance * 0.8, { type: w.type, vy: -18 - Math.random() * 22, delay: Math.random() * 0.2 });
         }
     }
 
@@ -1344,14 +1181,12 @@ class Game {
         const crit = this.critHit;
         this.critHit = false;
         this.addNumber(e.x, e.y - 10 * e.size, Math.max(1, Math.round(amount)), crit ? "#ffd23c" : "#ffffff", crit);
-        if (crit) this.addPfx("crit", "crit", e.x, e.y - 6 * e.size, { scale: 0.32 * Math.sqrt(e.size), speed: 1.4 });
+        if (crit) this.addFx("crit", "crit", e.x, e.y - 5 * e.size, { r: 15 * Math.sqrt(e.size) });
         if (!(e.sparkUntil > this.time)) {
             e.sparkUntil = this.time + 0.15;
             const sx = fromX ?? this.player.x, sy = fromY ?? this.player.y;
-            const hit = PFX[HIT_FX[w.kind]] ? HIT_FX[w.kind] : "h_spark";
-            this.addPfx(hit, "hit", e.x, e.y - 2 * e.size, {
-                angle: hit === "h_spark" ? Math.atan2(e.y - sy, e.x - sx) : 0, scale: HIT_SIZE[hit] / PFX[hit].fw * Math.sqrt(e.size),
-                speed: hit === "h_burst" ? 1.8 : 1.2, tint: w.type, color: w.color, glow: w.united,
+            if (w.kind !== "chain") this.addFx(HIT_PICTURE[w.kind] ?? "burst", "hit", e.x, e.y - 2 * e.size, {
+                type: w.type, r: 9 * Math.sqrt(e.size) * (w.united ? UNION_SCALE : 1), angle: Math.atan2(e.y - sy, e.x - sx), union: w.united,
             });
         }
         if (e.hp <= 0) this.kill(e, w);
@@ -1368,7 +1203,7 @@ class Game {
         this.bestCombo = Math.max(this.bestCombo, this.combo);
         // 특성 저수·축전 등: 쓰러뜨릴 때마다 조금 회복
         if (this.traitKey === "absorb" && !this.player.dead) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * TRAIT.absorb);
-        this.addPfx("poof", "poof", e.x, e.y + 7 * e.size, { scale: 0.45 * e.size, speed: 1.8 });
+        this.addFx("poof", "poof", e.x, e.y + 3 * e.size, { r: 10 * e.size });
 
         if (e.rank === "boss") {
             this.dropGem(e.x, e.y, "chest", 1); // value 1: 보스 상자 (레벨업 2번)
@@ -1488,7 +1323,12 @@ class Game {
                 if (e.dying || Math.hypot(e.x - p.x, e.y - p.y) > reach) continue;
                 this.damage(e, e.rank === "elite" || e.rank === "boss" ? e.maxHp * 0.25 : e.hp + 1, w, 160);
             }
-            this.addPfx("nova", "nova", p.x, p.y + 7, { scale: 3.2, speed: 1.6, follow: true });
+            // 화면 곳곳에서 폭발이 차례로 일어납니다.
+            this.addFx("wave", "nova", p.x, p.y + 4, { type: "fire", r: 120, follow: true });
+            for (let i = 0; i < MAX_FX.boom; i++) {
+                const a = i * 2.4, d = 0.95 * Math.sqrt((i + 0.6) / MAX_FX.boom);
+                this.addFx("boom", "boom", p.x + Math.cos(a) * d * this.halfW, p.y + Math.sin(a) * d * this.halfH, { r: 13 + i % 3 * 4, delay: i * 0.03 });
+            }
             this.showBanner(this.setup.texts?.bomb ?? "💥", "#ffca28");
             this.sound([[196, 80], [147, 120], [98, 220]]);
             return;
@@ -1510,7 +1350,7 @@ class Game {
             this.level++;
             this.expNext = this.needFor(this.level);
             this.pendingLevels++;
-            this.addPfx("levelup", "levelup", this.player.x, this.player.y + 7, { scale: 0.8, speed: 1.2, follow: true });
+            this.addFx("levelup", "levelup", this.player.x, this.player.y + 4, { follow: true });
             this.checkEvolve();
         }
         if (this.time - this.lastPickupSound > 0.12) {
@@ -1520,58 +1360,36 @@ class Game {
     }
 
     updateEffects(dt) {
-        for (const fx of this.pfx) { fx.t += dt * fx.speed; fx.x += fx.vx * dt; fx.y += fx.vy * dt; } // vx·vy: 밀고 나가는 효과 (파도)
-        this.pfx = this.pfx.filter(fx => fx.t * PFX[fx.name].fps < PFX[fx.name].frames * (PFX_CUT[fx.name] ?? 1));
-        for (const fx of this.effects) fx.life -= dt;
-        this.effects = this.effects.filter(fx => fx.life > 0);
+        for (const fx of this.effects) { fx.t += dt; if (fx.vy && fx.t > 0) fx.y += fx.vy * dt; }
+        this.effects = this.effects.filter(fx => fx.t < fx.max);
         for (const n of this.numbers) { n.life -= dt; n.y -= dt * 18; }
         this.numbers = this.numbers.filter(n => n.life > 0);
     }
 
-    // 미리 그린 효과 하나를 띄웁니다. 같은 종류가 너무 많으면 건너뜁니다.
-    // o: angle(회전), scale, speed(재생 배속), tint(충격파 색 타입), follow(내 포켓몬을 따라감)
-    addPfx(name, group, x, y, o = {}) {
-        if (!PFX[name] || !this.images[`pfx/${name}.png`]) return;
+    // 도트 효과 하나를 띄웁니다. 같은 종류가 너무 많으면 건너뜁니다. (그림마다 기본 크기와 재생 시간은 survival-scenes.js)
+    // o: type(타입 색), r(크기, 점), angle(방향), mirror(방향을 축으로 뒤집음), pace(재생 배속), delay(늦게 시작, 초),
+    //    follow(내 포켓몬을 따라감), ground(포켓몬 아래에 깔림), vy(떠오르는 속도), union(합체한 기술)
+    addFx(name, group, x, y, o = {}) {
+        const info = this.dots?.FX[name];
+        if (!info) return;
         let count = 0;
-        for (const fx of this.pfx) if (fx.group === group) count++;
-        if (count >= (MAX_PFX[group] ?? 20)) return;
+        for (const fx of this.effects) if (fx.group === group) count++;
+        if (count >= MAX_FX[group]) return;
+        const fx = { ...o, name, group, x, y, dx: x - this.player.x, dy: y - this.player.y, r: o.r ?? info.r, t: -(o.delay ?? 0), max: info.s / (o.pace ?? 1), follow: o.follow && !info.stay };
+        this.effects.push(fx);
+        if (info.under) this.effects.push({ ...fx, name: info.under, group: "under", ground: true, union: false });
+    }
+
+    // 띄워 둔 효과를 점판에 찍습니다. ground: 포켓몬 아래에 깔리는 것 / 위에 그리는 것
+    stampEffects(layer, ground) {
         const p = this.player;
-        this.pfx.push({ name, group, x, y, dx: x - p.x, dy: y - p.y, t: 0, angle: o.angle ?? 0, scale: o.scale ?? 1, speed: o.speed ?? 1,
-            tint: o.tint, color: o.color, follow: !!o.follow, flip: !!o.flip, tall: PFX_TALL[name] ?? 1, glow: !!o.glow, vx: o.vx ?? 0, vy: o.vy ?? 0 });
-        // fit: 공격 범위에 맞춘 효과(부채꼴·베기·충격파)는 합체해도 범위가 그대로라 크기는 두고 빛만 냅니다.
-        if (o.glow && !o.fit) this.pfx[this.pfx.length - 1].scale *= UNION_FX.scale;
+        for (const fx of this.effects) {
+            if (fx.t < 0 || !!fx.ground !== ground) continue;
+            if (fx.points) { layer.link(fx.points, fx.t / fx.max, fx.type, fx.seed); continue; }
+            layer.play(fx.name, fx.t / fx.max, fx.follow ? p.x + fx.dx : fx.x, fx.follow ? p.y + fx.dy : fx.y, fx);
+        }
     }
 
-    // 효과 그림이 기준점(ox, oy)에서 실제로 닿는 거리 (원래 그림 px). 모든 프레임의 보이는 픽셀로 한 번만 잽니다.
-    // fwd: 앞(오른쪽)으로, half: 좌우로, rad: 어느 방향이든. 그림을 못 읽으면 칸 크기로 어림합니다.
-    fxExtent(name) {
-        this.fxExtents ??= {};
-        if (this.fxExtents[name]) return this.fxExtents[name];
-        const info = PFX[name], image = this.images[`pfx/${name}.png`];
-        let ext = { fwd: info.fw - info.ox, half: info.fw / 2, rad: Math.max(info.fw, info.fh) / 2 };
-        try {
-            const canvas = document.createElement("canvas");
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const g = canvas.getContext("2d", { willReadFrequently: true });
-            g.drawImage(image, 0, 0);
-            const px = g.getImageData(0, 0, canvas.width, canvas.height).data, tall = PFX_TALL[name] ?? 1;
-            let fwd = 0, half = 0, rad = 0;
-            for (let y = 0; y < canvas.height; y++) {
-                for (let x = 0; x < canvas.width; x++) {
-                    if (px[(y * canvas.width + x) * 4 + 3] < 40) continue; // 거의 투명한 가장자리는 빼고
-                    const dx = (x % info.fw) + 0.5 - info.ox, dy = (y + 0.5 - info.oy) * tall;
-                    fwd = Math.max(fwd, dx);
-                    half = Math.max(half, Math.abs(dx));
-                    rad = Math.max(rad, Math.hypot(dx, dy));
-                }
-            }
-            if (fwd > 4 && half > 4) ext = { fwd, half, rad };
-        } catch { /* 칸 크기로 어림한 값을 씁니다 */ }
-        return (this.fxExtents[name] = ext);
-    }
-
-    // 회색 효과 시트에 기술 타입 색을 곱한 그림 (효과·타입마다 한 번만 만듭니다)
     // 사탕 그림의 밝기는 그대로 두고 색만 바꾼 사본 (큰 사탕 단계별 색)
     candyTint(base, color) {
         const key = `candy|${color}`;
@@ -1587,75 +1405,6 @@ class Game {
         g.globalCompositeOperation = "destination-in";
         g.drawImage(base, 0, 0);
         return (this.novaTints[key] = canvas);
-    }
-
-    tinted(name, type, color) {
-        const base = this.images[`pfx/${name}.png`];
-        if (!type || name.startsWith("st_")) return base;
-        const key = `${name}|${type}`;
-        if (this.liveSheets?.[key]) return this.liveSheets[key]; // 판 시작할 때 pixelfx로 그린 시트
-        if (!base) return base;
-        if (this.novaTints[key]) return this.novaTints[key];
-        const canvas = document.createElement("canvas");
-        canvas.width = base.width;
-        canvas.height = base.height;
-        const g = canvas.getContext("2d", { willReadFrequently: true });
-        g.drawImage(base, 0, 0);
-        // 밝기(회색 그림은 58~255)를 타입 색 8단계에 이어서 칠합니다.
-        const ramp = rampOf(type, color);
-        try {
-            const data = g.getImageData(0, 0, canvas.width, canvas.height);
-            const px = data.data;
-            for (let i = 0; i < px.length; i += 4) {
-                if (px[i + 3] === 0) continue;
-                const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
-                const t = Math.pow(Math.max(0, Math.min(1, (lum - 40) / 215)), 1.5) * 5.4; // 가장 밝은 곳도 흰색이 아니라 밝은 타입 색까지만 (효과 대부분이 가운데가 새하얀 빛이라)
-                const k = Math.min(6, Math.floor(t)), f = t - k;
-                const a = ramp[k], b = ramp[k + 1];
-                px[i] = a[0] + (b[0] - a[0]) * f;
-                px[i + 1] = a[1] + (b[1] - a[1]) * f;
-                px[i + 2] = a[2] + (b[2] - a[2]) * f;
-            }
-            g.putImageData(data, 0, 0);
-        } catch {
-            // 그림을 읽을 수 없으면 예전처럼 색을 곱합니다.
-            g.globalCompositeOperation = "multiply";
-            g.fillStyle = color;
-            g.fillRect(0, 0, canvas.width, canvas.height);
-            g.globalCompositeOperation = "destination-in";
-            g.drawImage(base, 0, 0);
-        }
-        return (this.novaTints[key] = canvas);
-    }
-
-    drawPfx() {
-        const ctx = this.ctx;
-        const p = this.player;
-        for (const fx of this.pfx) {
-            const info = PFX[fx.name];
-            const image = fx.tint ? this.tinted(fx.name, fx.tint, fx.color) : this.images[`pfx/${fx.name}.png`];
-            if (!image) continue;
-            const frame = Math.min(info.frames - 1, Math.floor(fx.t * info.fps));
-            const x = fx.follow ? p.x + fx.dx : fx.x, y = fx.follow ? p.y + fx.dy : fx.y;
-            ctx.save();
-            ctx.translate(x, y);
-            if (fx.angle) ctx.rotate(fx.angle);
-            ctx.scale(fx.flip ? -fx.scale : fx.scale, fx.scale * fx.tall);
-            ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, -info.ox, -info.oy, info.fw, info.fh);
-            if (fx.glow) this.glowAgain(() => ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, -info.ox, -info.oy, info.fw, info.fh));
-            ctx.restore();
-        }
-    }
-
-    // 합체한 기술: 같은 그림을 가산 혼합으로 한 번 더 그려 빛나게 합니다.
-    glowAgain(draw) {
-        const ctx = this.ctx;
-        const op = ctx.globalCompositeOperation, alpha = ctx.globalAlpha;
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = alpha * UNION_FX.glow;
-        draw();
-        ctx.globalCompositeOperation = op;
-        ctx.globalAlpha = alpha;
     }
 
     addNumber(x, y, value, color, big = false) {
@@ -1859,7 +1608,12 @@ class Game {
         this.drawDecor(left, top, width, height);
         this.drawGems();
 
-        this.drawAuras();
+        if (this.dots) {
+            this.ground.begin(left, top, width, height);
+            this.stampAuras();
+            this.stampEffects(this.ground, true);
+            this.ground.end(ctx);
+        }
 
         // 아래에 있는 것부터 그립니다.
         const actors = this.enemies.slice();
@@ -1870,11 +1624,14 @@ class Game {
             else this.drawEnemy(a);
         }
 
-        this.drawAuraOverlays();
-        this.drawWeapons();
-        this.drawShots();
-        this.drawEffects();
-        this.drawPfx();
+        if (this.dots) {
+            this.air.begin(left, top, width, height);
+            this.stampStatus();
+            this.stampOrbs();
+            this.stampShots();
+            this.stampEffects(this.air, false);
+            this.air.end(ctx);
+        }
         this.drawNumbers();
         this.drawEvolution(left, top, width, height);
         this.drawHud();
@@ -2086,210 +1843,36 @@ class Game {
         }
     }
 
-    drawWeapons() {
-        const ctx = this.ctx;
+    // 내 둘레를 도는 구슬
+    stampOrbs() {
         for (const w of this.weapons) {
-            if (w.level === 0) continue;
-            if (w.kind === "orbit" && w.orbs) {
-                // 구슬: 그림의 가운데가 궤도 위에 오도록 그립니다. (물 구슬은 기준점에서 52px 위가 가운데)
-                const name = fxOf(w), info = PFX[name], image = this.tinted(name, w.type, w.color);
-                const frame = Math.floor(this.time * info.fps) % info.frames, s = 38 / Math.max(info.fw, info.fh) * (w.united ? UNION_FX.scale : 1);
-                const cx = name === "w_orbit" ? info.ox : info.fw / 2, cy = name === "w_orbit" ? info.oy - 52 : info.fh / 2;
-                for (const [x, y] of w.orbs) {
-                    if (image) {
-                        const draw = () => ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, x - cx * s, y - cy * s, info.fw * s, info.fh * s);
-                        draw();
-                        if (w.united) this.glowAgain(draw);
-                    }
-                    else { ctx.fillStyle = w.color; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }
-                }
-            }
+            if (w.level === 0 || w.kind !== "orbit" || !w.orbs) continue;
+            const name = this.dots.pictureOf(w), r = ORB_R * (w.united ? UNION_SCALE : 1);
+            w.orbs.forEach(([x, y], i) => this.air.play(name, (this.time / this.dots.FX[name].s + i * 0.37) % 1, x, y, { type: w.type, r, union: w.united }));
         }
     }
 
-    // 오라: 내 발밑에 기술 색 마법진이 오라 범위만큼 돕니다.
-    drawAuras() {
-        const ctx = this.ctx;
+    // 오라: 내 발밑에 오라 범위만큼 깔리는 그림
+    stampAuras() {
         for (const w of this.weapons) {
             if (w.level === 0 || w.kind !== "aura" || !w.radius) continue;
-            // 머리 위 상태 표시(st_)는 drawAuraOverlays에서 그리고, 발밑에는 마법진을 그립니다.
-            const name = fxOf(w).startsWith("st_") ? "w_aura" : fxOf(w), info = PFX[name];
-            const image = this.tinted(name, w.type, w.color);
-            const glow = ctx.createRadialGradient(this.player.x, this.player.y, 0, this.player.x, this.player.y, w.radius);
-            glow.addColorStop(0, w.color + "00");
-            glow.addColorStop(0.7, w.color + "18");
-            glow.addColorStop(1, w.color + "40");
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.ellipse(this.player.x, this.player.y + 4, w.radius, w.radius * 0.8, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 0.35 + 0.25 * Math.sin(this.time * 5);
-            ctx.strokeStyle = w.color;
-            ctx.lineWidth = 1.5;
-            ctx.setLineDash([4, 4]);
-            ctx.lineDashOffset = -this.time * 12;
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.globalAlpha = 1;
-            const s = w.radius / (info.fw / 2);
-            const frame = Math.floor(this.time * info.fps) % info.frames;
-            const t = PFX_TALL[name] ?? 1;
-            if (image) {
-                const draw = () => ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, this.player.x - info.ox * s, this.player.y + 7 - info.oy * s * t, info.fw * s, info.fh * s * t);
-                draw();
-                if (w.united) this.glowAgain(draw);
-            }
-            else {
-                ctx.fillStyle = w.color + "2e";
-                ctx.beginPath();
-                ctx.arc(this.player.x, this.player.y, w.radius, 0, Math.PI * 2);
-                ctx.fill();
-            }
+            // 머리 위에 표시하는 오라(분노·가속·잠 등)는 발밑에 마법진을 그립니다.
+            const name = this.dots.FX[this.dots.pictureOf(w)].head ? "rune" : this.dots.pictureOf(w);
+            this.ground.play(name, this.time / this.dots.FX[name].s % 1, this.player.x, this.player.y + 4, { type: w.type, r: w.radius, union: w.united });
         }
     }
 
-    // 변화 기술 오라 중 상태 표시(분노·가속·잠 등): 내 포켓몬 머리 위에 원래 색 그대로
-    drawAuraOverlays() {
-        const ctx = this.ctx, p = this.player;
-        let n = 0;
-        for (const w of this.weapons) {
-            const name = fxOf(w);
-            if (w.level === 0 || w.kind !== "aura" || !name.startsWith("st_")) continue;
-            const info = PFX[name], image = this.images[`pfx/${name}.png`];
-            if (!image) continue;
-            const frame = Math.floor(this.time * info.fps) % info.frames;
-            const s = 0.75 * (w.united ? UNION_FX.scale : 1); // pixelfx 상태 표시는 발밑 기준점, 캐릭터 한 마리 크기로 그려져 있음
-            // 여러 개면 옆으로 조금씩 비켜 그립니다.
-            const x = p.x + (n++ % 2 === 0 ? 0 : 14), y = p.y + 8;
-            const draw = () => ctx.drawImage(image, frame * info.fw, 0, info.fw, info.fh, x - info.ox * s, y - info.oy * s, info.fw * s, info.fh * s);
-            draw();
-            if (w.united) this.glowAgain(draw);
-        }
+    // 변화 기술 오라의 상태 표시(분노·가속·잠 등): 내 포켓몬 머리 위. 여러 개면 옆으로 나란히 둡니다.
+    stampStatus() {
+        const marks = this.weapons.filter(w => w.level > 0 && w.kind === "aura" && this.dots.FX[this.dots.pictureOf(w)].head).map(w => this.dots.pictureOf(w));
+        marks.forEach((name, i) => this.air.play(name, this.time / this.dots.FX[name].s % 1, this.player.x + (i - (marks.length - 1) / 2) * 18, this.player.y - 21));
     }
 
-    drawShots() {
-        const ctx = this.ctx;
-        const frame = Math.floor(this.time * 10) % 2;
+    stampShots() {
         for (const s of this.shots) {
-            if (s.hidden) continue;
-            // 탄환: 기술마다 고른 탄 그림 (머리가 날아가는 방향). 거품은 물 구슬을 돌리지 않고 작게 그립니다.
-            const name = s.w.kind === "bolt" ? fxOf(s.w) : null;
-            const plasma = name ? this.tinted(name, s.w.type, s.w.color) : null;
-            if (plasma) {
-                const bolt = PFX[name], f = Math.floor(this.time * bolt.fps) % bolt.frames;
-                ctx.save();
-                ctx.translate(s.x, s.y);
-                if (name === "w_orbit") {
-                    const k = 0.3 * (s.w.united ? UNION_FX.scale : 1);
-                    const draw = () => ctx.drawImage(plasma, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.ox * k, -(bolt.oy - 52) * k, bolt.fw * k, bolt.fh * k);
-                    draw();
-                    if (s.w.united) this.glowAgain(draw);
-                } else if (ROUND_BOLT[name]) {
-                    const k = ROUND_BOLT[name] / Math.max(bolt.fw, bolt.fh) * (s.w.united ? UNION_FX.scale : 1);
-                    const draw = () => ctx.drawImage(plasma, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.fw / 2 * k, -bolt.fh / 2 * k, bolt.fw * k, bolt.fh * k);
-                    draw();
-                    if (s.w.united) this.glowAgain(draw);
-                } else {
-                    const k = 48 / bolt.fw * (s.w.united ? UNION_FX.scale : 1);
-                    ctx.rotate(Math.atan2(s.vy, s.vx));
-                    const draw = () => ctx.drawImage(plasma, f * bolt.fw, 0, bolt.fw, bolt.fh, -bolt.ox * k, -bolt.oy * k, bolt.fw * k, bolt.fh * k);
-                    draw();
-                    if (s.w.united) this.glowAgain(draw);
-                }
-                ctx.restore();
-                continue;
-            }
-            const image = this.images[`ui/fx_shot_${s.w.type}.png`];
-            const size = s.size;
-            if (image) {
-                ctx.save();
-                ctx.translate(s.x, s.y);
-                ctx.rotate(Math.atan2(s.vy, s.vx));
-                ctx.drawImage(image, frame * 16, 0, 16, 16, -size / 2, -size / 2, size, size);
-                ctx.restore();
-            } else {
-                ctx.fillStyle = s.w.color;
-                ctx.beginPath();
-                ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-    }
-
-    drawEffects() {
-        const ctx = this.ctx;
-        for (const fx of this.effects) {
-            const t = 1 - fx.life / fx.max;
-            switch (fx.type) {
-                case "slash": {
-                    ctx.strokeStyle = fx.w.color;
-                    ctx.globalAlpha = 1 - t;
-                    ctx.lineWidth = 6 * (1 - t) + 1;
-                    ctx.beginPath();
-                    ctx.arc(fx.x, fx.y, fx.radius * (0.7 + 0.3 * t), fx.angle - fx.half, fx.angle + fx.half);
-                    ctx.stroke();
-                    ctx.strokeStyle = "#ffffff";
-                    ctx.lineWidth = 1.5;
-                    ctx.beginPath();
-                    ctx.arc(fx.x, fx.y, fx.radius * (0.7 + 0.3 * t), fx.angle - fx.half * (1 - t), fx.angle + fx.half * (1 - t));
-                    ctx.stroke();
-                    break;
-                }
-                case "auraPulse": {
-                    ctx.globalAlpha = 0.8 * (1 - t);
-                    ctx.strokeStyle = fx.w.color;
-                    ctx.lineWidth = 3 * (1 - t) + 1;
-                    ctx.beginPath();
-                    ctx.ellipse(this.player.x, this.player.y + 4, fx.radius * (0.5 + 0.5 * t), fx.radius * 0.8 * (0.5 + 0.5 * t), 0, 0, Math.PI * 2);
-                    ctx.stroke();
-                    break;
-                }
-                case "mote": {
-                    // 도트 느낌이 나도록 네모난 빛 알갱이 (가운데는 흰색)
-                    const y = fx.y - fx.rise * t;
-                    ctx.globalAlpha = Math.min(1, fx.life * 3);
-                    ctx.fillStyle = fx.w.color;
-                    ctx.fillRect(Math.round(fx.x - fx.size), Math.round(y - fx.size), fx.size * 2, fx.size * 2);
-                    ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(Math.round(fx.x - 1), Math.round(y - 1), 2, 2);
-                    break;
-                }
-                case "nova": {
-                    ctx.globalAlpha = 1 - t;
-                    ctx.strokeStyle = fx.w.color;
-                    ctx.lineWidth = 5 * (1 - t) + 1;
-                    ctx.beginPath();
-                    ctx.arc(fx.x, fx.y, fx.radius * (0.25 + 0.75 * t), 0, Math.PI * 2);
-                    ctx.stroke();
-                    ctx.fillStyle = fx.w.color + "22";
-                    ctx.fill();
-                    break;
-                }
-                case "chain": {
-                    ctx.globalAlpha = 1 - t;
-                    ctx.strokeStyle = fx.w.color;
-                    ctx.lineWidth = 2.5;
-                    ctx.beginPath();
-                    fx.points.forEach(([x, y], i) => {
-                        if (i === 0) { ctx.moveTo(x, y); return; }
-                        const [px, py] = fx.points[i - 1];
-                        ctx.lineTo((px + x) / 2 + (Math.random() - 0.5) * 8, (py + y) / 2 + (Math.random() - 0.5) * 8);
-                        ctx.lineTo(x, y);
-                    });
-                    ctx.stroke();
-                    ctx.strokeStyle = "#ffffff";
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                    break;
-                }
-                case "burst": {
-                    const image = fx.w ? this.images[`ui/fx_skill_${fx.w.type}.png`] : null;
-                    const frame = Math.min(3, Math.floor(t * 4));
-                    if (image) ctx.drawImage(image, frame * 32, 0, 32, 32, fx.x - fx.size / 2, fx.y - fx.size / 2, fx.size, fx.size);
-                    break;
-                }
-            }
-            ctx.globalAlpha = 1;
+            if (s.hidden) continue; // 부채꼴은 그림 한 장으로 그립니다. (fireSpray)
+            const name = this.dots.pictureOf(s.w);
+            this.air.play(name, (this.time / this.dots.FX[name].s + s.life) % 1, s.x, s.y, { type: s.w.type, r: SHOT_R * (s.w.united ? UNION_SCALE : 1), angle: Math.atan2(s.vy, s.vx), union: s.w.united });
         }
     }
 
@@ -2900,6 +2483,3 @@ class Game {
         }
     }
 }
-
-// 배틀 화면(wwwroot/js/battle-fx.js)과 디펜스(wwwroot/js/defense.js)도 같은 효과 시트와 타입 색을 씁니다.
-export { PFX, rampHex, rampOf, fxOf, HIT_FX, HIT_SIZE, CAST_FX, PFX_CUT, PFX_TALL, SLASH_TURN, SLASH_FLAT, ROUND_BOLT, LIVE_FX_BUDGET_MS };
