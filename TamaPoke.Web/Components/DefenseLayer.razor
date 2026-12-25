@@ -155,7 +155,7 @@
                             @(option.Have + 1 >= setup.MergeCount ? string.Format(Loc.T("web.defense.reward.merge"), setup.MergePower) : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
                             @if (line.Owned)
                             {
-                                <small> · 📘 @Loc.T("web.defense.owned")</small>
+                                <small> · <span class="defense-tag-item">📘 @Loc.T("web.defense.owned")</span></small>
                             }
                         </span>
                         @* 시너지 미리보기: 고르면 같은 타입·공격 모양 계열이 몇 종이 되는지 (2종부터 켜짐) *@

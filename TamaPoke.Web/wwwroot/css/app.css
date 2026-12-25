@@ -1363,6 +1363,7 @@ code {
 }
 
 .battle-type {
+    display: inline-block; /* 글 사이에 놓여도 색 상자가 글자를 다 덮게 (그냥 두면 글자 위쪽이 상자 밖으로 나와 잘려 보임) */
     flex: none;
     padding: 0 3px;
     border-radius: 1px;
@@ -4010,7 +4011,7 @@ nav.pet-menu .menu-arena {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center; /* 카드가 많아 화면보다 길면 제목부터 보이고 스크롤되게 (center만 쓰면 위쪽이 잘리고 올려 볼 수도 없음) */
     gap: 0.75rem;
     padding: 16px;
     box-sizing: border-box;
@@ -4903,6 +4904,11 @@ nav.pet-menu .menu-arena {
     line-height: 1.5;
     text-align: center;
 }
+
+    /* 제목 바로 아래 설명은 단어 중간에서 줄이 바뀌지 않게 (좁은 휴대폰에서 "진화해 / 요") */
+    .survival-overlay h2 + .defense-help {
+        word-break: keep-all;
+    }
 
 /* ===== 화면을 넓게 쓰기 =====
    배율과 높이(--tp-...)는 js/app.js의 fitLayout이 창 크기에 맞춰 정합니다. 산책·서바이벌·디펜스는 따로 창을 다 씁니다. */
