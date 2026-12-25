@@ -62,8 +62,8 @@ dotnet run --project TamaPoke.Web
 python tools/make_pokemon_data.py <PC판 Data/pokemon_data.json>   # 포켓몬 데이터
 python tools/make_skill_data.py <PC판 Data 폴더>                   # 기술 데이터
 python tools/make_form_data.py <SpriteCollab tracker.json>         # 폼 목록
-python tools/make_walk_scene.py                                    # 산책 풍경 그림
-python tools/make_walk_bg.py                                       # 산책 풀밭 그림
+python tools/make_walk_scene.py                                    # 산책의 먼 산, 언덕, 절벽, 구름
+node tools/make_walk_art.mjs                                       # 산책의 나무, 꽃, 바위와 풀밭
 ```
 
 ## 참고한 오픈소스 프로젝트

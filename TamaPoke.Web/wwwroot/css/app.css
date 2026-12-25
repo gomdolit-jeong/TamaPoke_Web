@@ -2680,9 +2680,10 @@ select {
     55%, 100% { transform: translateX(340%) skewX(-18deg); }
 }
 
+/* 자리는 translate로, 흔들림은 transform으로 따로 둡니다. 함께 두면 화면을 돌릴 때 예전 크기가 남아 나무가 떠 보입니다. */
 .walk-prop {
     position: absolute;
-    transform: translate(-50%, -100%);
+    translate: -50% -100%;
     transform-origin: 50% 100%;
     image-rendering: pixelated;
     pointer-events: none;
@@ -2693,8 +2694,8 @@ select {
     }
 
 @keyframes walk-prop-sway {
-    0%, 100% { transform: translate(-50%, -100%) skewX(-1.6deg); }
-    50% { transform: translate(-50%, -100%) skewX(1.6deg); }
+    0%, 100% { transform: skewX(-1.6deg); }
+    50% { transform: skewX(1.6deg); }
 }
 
 .walk-shadow {
