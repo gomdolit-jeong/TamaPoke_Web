@@ -1294,15 +1294,15 @@ class Game {
         }
     }
 
-    // 화상·독의 계속 데미지 (0.5초마다). 걸어 준 포켓몬의 처치로 칩니다.
+    // 화상·독의 계속 데미지 (0.5초마다, 끝나는 순간의 마지막 한 번까지). 걸어 준 포켓몬의 처치로 칩니다.
     updateAilments(dt) {
         for (const e of this.enemies) {
             for (const key of ["burn", "poison"]) {
                 const d = e[key];
                 if (!d || e.hp <= 0) continue;
-                if (d.until <= this.time) { e[key] = null; continue; }
                 d.tick -= dt;
-                if (d.tick > 0) continue;
+                if (d.until <= this.time) e[key] = null;
+                if (d.tick > 1e-6) continue; // 0.5초를 잘게 나눠 빼면 아주 조금 남을 수 있어서 0과 견주지 않습니다.
                 d.tick += AILMENT_TICK;
                 const amount = d.dps * AILMENT_TICK * (key === "poison" ? d.stacks : 1);
                 e.hp -= amount;

@@ -13,6 +13,9 @@ from pathlib import Path
 VERSION_PRIORITY = ["scarlet-violet", "sword-shield", "brilliant-diamond-and-shining-pearl", "ultra-sun-ultra-moon", "sun-moon"]
 OUTPUT = Path(__file__).resolve().parent.parent / "TamaPoke.Web" / "wwwroot" / "data"
 
+# PC판 데이터에는 상대에게 거는 것으로 적혀 있지만, 원작에서는 우리 편을 돕는 기술이라 쓴 포켓몬에게 겁니다.
+SELF_MOVES = {"Rototiller", "Aromatic Mist"}
+
 
 def active_learnset(versions: dict) -> list:
     for version in VERSION_PRIORITY:
@@ -25,6 +28,9 @@ def main() -> None:
     data = Path(sys.argv[1])
     moves = json.loads((data / "pokemon_movedb.json").read_text(encoding="utf-8-sig"))
     learnsets = json.loads((data / "pokemon_skills.json").read_text(encoding="utf-8-sig"))
+    for move in moves:
+        if move["NameEn"] in SELF_MOVES:
+            move["StatTarget"] = "User"
 
     compact = {
         str(entry["SpeciesId"]): [[m["Level"], m["MoveId"]] for m in active_learnset(entry["MovesByVersion"])]

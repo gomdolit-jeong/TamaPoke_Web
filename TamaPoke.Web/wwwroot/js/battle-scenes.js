@@ -1676,6 +1676,18 @@ export const SCENES = {
         },
     },
 
+    // 향기: 쓰는 쪽 몸에서 하트가 살랑거리며 떠올라 반짝이고 사라짐
+    aroma: {
+        hit: 0.4, end: 1.05,
+        draw(d, t, c) {
+            [[-13, 9], [12, 6], [-4, -1], [6, 12]].forEach(([ox, oy], i) => {
+                const u = (t - i * 0.12) / 0.5, x = c.x + ox, y = c.y + oy;
+                if (u > 0 && u < 1) d.sprite(CHIP.fairy, Math.round(x + Math.sin(u * Math.PI * 2 + i) * 3), Math.round(y - u * 24));
+                else if (u >= 1 && u < 1.35) star(d, x, y - 24, lerp(7, 2, (u - 1) / 0.35), c.p.w);
+            });
+        },
+    },
+
     // 회복: 십자와 구슬이 떠오르며 커졌다 작아짐
     heal: {
         hit: 0.3, end: 0.76,

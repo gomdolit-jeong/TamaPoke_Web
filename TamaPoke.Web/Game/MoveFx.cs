@@ -116,7 +116,7 @@ public static partial class MoveFx
         ["wisps"] = "Will-O-Wisp|Confuse Ray",
         ["powder"] = "Poison Powder|Sleep Powder|Stun Spore|Spore|Cotton Spore|Sweet Scent|Magic Powder|Rage Powder",
         ["notes"] = "Sing|Grass Whistle|Perish Song",
-        ["hearts"] = "Charm|Attract|Captivate|Lovely Kiss|Sweet Kiss|Baby-Doll Eyes|Fake Tears|Tearful Look|Aromatic Mist|Decorate",
+        ["hearts"] = "Charm|Attract|Captivate|Lovely Kiss|Sweet Kiss|Baby-Doll Eyes|Fake Tears|Tearful Look|Decorate",
         ["glint"] = "Leer|Scary Face|Glare|Mean Look|Tickle|Play Nice|Tail Whip",
     });
 
@@ -131,6 +131,7 @@ public static partial class MoveFx
             Protect|Detect|Endure|Light Screen|Reflect|Aurora Veil|Safeguard|Mist|Wide Guard|Quick Guard|King’s Shield|Spiky Shield|Baneful Bunker|Withdraw|
             Iron Defense|Harden|Barrier|Acid Armor|Cotton Guard|Defend Order|Defense Curl|Magnetic Flux|Cosmic Power|Substitute
             """,
+        ["aroma"] = "Aromatic Mist",
     });
 
     // 자기 능력을 올리는 변화 기술: 기술마다 다른 장면(wwwroot/js/battle-boosts.js)과 그동안 재생할 모션.
