@@ -31,6 +31,7 @@ public sealed class DefenseService(CloudSave cloud, PokemonDex dex, SkillDex ski
             new Dictionary<string, string>
             {
                 ["wave"] = Utils.L.T("web.defense.hud.wave"),
+                ["level"] = Utils.L.T("web.defense.hud.level"),
                 ["base"] = Utils.L.T("web.defense.hud.base"),
                 ["bench"] = Utils.L.T("web.defense.bench"),
                 ["place"] = Utils.L.T("web.defense.hint.place"),

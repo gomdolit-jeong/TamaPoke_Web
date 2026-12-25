@@ -690,7 +690,7 @@ class Game {
             this.megaEvolve(this.towers.find(t => t.id === option.tower), option.mega);
         } else {
             // 처음부터 있던 포켓몬과 같은 레벨로 들어옵니다. (Lv.1에서 시작해 웨이브마다 1씩 오름)
-            this.towers.push(this.makeTower(option.line, 0, this.wave + 1 + this.bonusLevels));
+            this.towers.push(this.makeTower(option.line, 0, this.teamLevel));
             this.merge();
         }
         this.nextStep();
@@ -725,7 +725,7 @@ class Game {
             return;
         }
         this.itemOptions = pool.map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, HELD_CARDS).map(p => p[1]);
-        this.dotnet.invokeMethodAsync("OnItems", JSON.stringify(this.itemOptions));
+        this.dotnet.invokeMethodAsync("OnItems", JSON.stringify(this.itemOptions), this.teamLevel, this.levelGain(1));
     }
 
     // index가 -1이면 받지 않고, 대신 모든 포켓몬의 레벨이 1 오릅니다.
@@ -744,6 +744,12 @@ class Game {
         if (id === "assaultVest") this.raiseBase(HELD[id].base);
         this.sound([[659, 70], [784, 70], [1047, 70], [1319, 180]]);
     }
+
+    // 모든 포켓몬이 함께 쓰는 레벨 (Lv.1에서 시작해 웨이브마다 1씩, 보너스만큼 더 오름)
+    get teamLevel() { return this.wave + 1 + this.bonusLevels; }
+
+    // 레벨이 n 오르면 데미지가 지금보다 몇 % 늘어나는지 (고르는 화면에 보여 줌)
+    levelGain(n) { return Math.round(LEVEL_POWER * n / (1 + LEVEL_POWER * (this.teamLevel - 1)) * 100); }
 
     levelUpAll(n) {
         this.bonusLevels += n;
@@ -768,7 +774,7 @@ class Game {
             this.nextStep();
             return;
         }
-        this.dotnet.invokeMethodAsync("OnDeals", JSON.stringify(this.dealOptions));
+        this.dotnet.invokeMethodAsync("OnDeals", JSON.stringify(this.dealOptions), this.teamLevel, DEALS.shell.levels, this.levelGain(DEALS.shell.levels));
     }
 
     // index가 -1이면 거래하지 않습니다.
@@ -1710,7 +1716,7 @@ class Game {
         ctx.fillText(mark, x, y);
     }
 
-    // 레벨 숫자는 보이지 않고(모두 같은 레벨로 오름), 최종 진화 뒤에 합친 ★만 그립니다.
+    // 레벨 숫자는 위쪽 상태 줄에 하나만 보이고(모두 같은 레벨로 오름), 최종 진화 뒤에 합친 ★만 그립니다.
     drawLevel(x, y, level, stars = 0) {
         if (stars <= 0) return;
         const ctx = this.ctx;
@@ -1878,7 +1884,7 @@ class Game {
         }
     }
 
-    // 상태 줄 둘째 줄: 다음 웨이브 예고(준비 시간에만)와 켜진 시너지
+    // 상태 줄 둘째 줄: 팀 레벨, 다음 웨이브 예고(준비 시간에만)와 켜진 시너지
     drawHudRow2() {
         const ctx = this.ctx, h = 28;
         let x = 10, top = 52;
@@ -1891,6 +1897,14 @@ class Game {
         ctx.font = "bold 12px system-ui, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
+
+        // 팀 레벨: 모두 같은 레벨이라 하나만 보여 줍니다.
+        const level = `⬆ ${(this.texts.level || "Lv.{0}").replace("{0}", this.teamLevel)}`;
+        const levelW = ctx.measureText(level).width + 16;
+        chip(levelW, "rgb(20 24 40 / 72%)");
+        ctx.fillStyle = "#fff";
+        ctx.fillText(level, x + 8, top + h / 2);
+        x += levelW + 6;
 
         // 다음 웨이브: 나올 적 그림(종류별 한 번)과 마릿수, 보스면 👑
         if (this.phase === "build" && this.nextQueue?.length) {

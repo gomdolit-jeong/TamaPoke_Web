@@ -64,7 +64,7 @@
                 }
             </div>
             <div class="survival-tools">
-                <button type="button" @onclick="() => ChooseItemAsync(-1)">⬆️ @Loc.T("web.defense.held.skip")</button>
+                <button type="button" @onclick="() => ChooseItemAsync(-1)">⬆️ @string.Format(Loc.T("web.defense.held.skip"), _teamLevel, _teamLevel + 1, _levelGain)</button>
             </div>
         </div>
     }
@@ -80,7 +80,7 @@
                     int index = i;
                     <button type="button" class="survival-card defense-card-deal" @onclick="() => ChooseDealAsync(index)">
                         <span class="survival-card-head"><strong>@Loc.T($"web.defense.deal.{deals[index]}")</strong></span>
-                        <span class="survival-card-desc defense-deal-gain">🎁 @Loc.T($"web.defense.deal.{deals[index]}.gain")</span>
+                        <span class="survival-card-desc defense-deal-gain">🎁 @string.Format(Loc.T($"web.defense.deal.{deals[index]}.gain"), _teamLevel, _teamLevel + _dealLevels, _levelGain)</span>
                         <span class="survival-card-desc defense-deal-risk">🔥 @Loc.T($"web.defense.deal.{deals[index]}.risk")</span>
                     </button>
                 }
@@ -278,6 +278,9 @@
     private int _level = DefenseRules.NORMAL; // 이번 판의 난이도
     private string[]? _items;   // 고르는 중인 지닌 물건
     private string[]? _deals;   // 고르는 중인 거래
+    private int _teamLevel;     // 고르는 화면이 떴을 때의 팀 레벨
+    private int _dealLevels;    // 거래로 오르는 레벨 수
+    private int _levelGain;     // 그 선택으로 레벨이 오르면 늘어나는 데미지 (%)
     private bool _isCleared;    // 25웨이브를 막고 계속할지 묻는 중
     private DefenseState? _state;
 
@@ -334,8 +337,9 @@
 
     // 보스 웨이브를 막으면 포켓몬 카드보다 먼저 지닌 물건 목록이 옵니다. (JSON: HeldItems.Ids 중 셋)
     [JSInvokable]
-    public void OnItems(string json)
+    public void OnItems(string json, int teamLevel, int levelGain)
     {
+        (_teamLevel, _levelGain) = (teamLevel, levelGain);
         _items = JsonSerializer.Deserialize(json, DefenseJsonContext.Default.StringArray);
         StateHasChanged();
     }
@@ -348,8 +352,9 @@
 
     // 보스와 보스 사이에 위험한 거래가 옵니다. (JSON: DefenseRules.Deals 중 둘)
     [JSInvokable]
-    public void OnDeals(string json)
+    public void OnDeals(string json, int teamLevel, int dealLevels, int levelGain)
     {
+        (_teamLevel, _dealLevels, _levelGain) = (teamLevel, dealLevels, levelGain);
         _deals = JsonSerializer.Deserialize(json, DefenseJsonContext.Default.StringArray);
         StateHasChanged();
     }
