@@ -27,7 +27,7 @@ public sealed class DefenseService(CloudSave cloud, PokemonDex dex, SkillDex ski
 
         var level = DefenseRules.Levels[Math.Clamp(pet.DefenseDifficulty, 0, DefenseRules.Levels.Length - 1)];
         return new DefenseSetup(lines, enemies, bosses, DefenseRules.START_TOWERS, DefenseRules.MERGE_COUNT, DefenseRules.MAX_RANK,
-            DefenseRules.STAR_POWER, DefenseRules.BossWaves, DefenseRules.WAVES, level.BaseHp, pet.IsMuted,
+            DefenseRules.MERGE_POWER, DefenseRules.BossWaves, DefenseRules.WAVES, level.BaseHp, pet.IsMuted,
             new Dictionary<string, string>
             {
                 ["wave"] = Utils.L.T("web.defense.hud.wave"),

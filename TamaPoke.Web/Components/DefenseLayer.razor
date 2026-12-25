@@ -152,7 +152,7 @@
                             }
                         </span>
                         <span class="survival-card-desc">
-                            @(option.Have + 1 >= setup.MergeCount ? Loc.T("web.defense.reward.merge") : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
+                            @(option.Have + 1 >= setup.MergeCount ? string.Format(Loc.T("web.defense.reward.merge"), setup.MergePower) : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
                             @if (line.Owned)
                             {
                                 <small> · 📘 @Loc.T("web.defense.owned")</small>

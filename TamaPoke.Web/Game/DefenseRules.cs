@@ -28,10 +28,10 @@ public sealed record DefenseMega(string Form, string Name, SurvivalSprite? Idle,
 public sealed record DefenseEnemy(int SpeciesId, string Name, SurvivalSprite? Sprite, double Hp, double Speed, double[] Eff);
 
 // Lines: 이번 판의 후보 포켓몬 (서로 다른 START_TOWERS종 처음 모습으로 시작, 그 뒤로는 보상 카드로 얻음)
-// MergeCount: 이만큼 모이면 진화, MaxRank: 합쳐서 오를 수 있는 단계 수, StarPower: 마지막 진화 뒤에 합치면 ★마다 데미지 배수
+// MergeCount: 이만큼 모이면 진화, MaxRank: 합쳐서 오를 수 있는 단계 수, MergePower: 합칠 때마다 데미지 배수 (진화·★ 모두)
 // Level: 난이도, BaseHp: 그 난이도의 기지 체력
 public sealed record DefenseSetup(List<DefenseLine> Lines, List<DefenseEnemy> Enemies, List<DefenseEnemy> Bosses,
-    int StartTowers, int MergeCount, int MaxRank, double StarPower, int[] BossWaves, int Waves, int BaseHp, bool Muted,
+    int StartTowers, int MergeCount, int MaxRank, double MergePower, int[] BossWaves, int Waves, int BaseHp, bool Muted,
     Dictionary<string, string> Texts)
 {
     public DefenseLevel Level { get; init; } = DefenseRules.Levels[DefenseRules.NORMAL];
@@ -111,7 +111,8 @@ public static class DefenseRules
     public const int MAX_WAVE = 100; // 끝없는 웨이브의 끝 (defense.js ENDLESS.last)
     public const int MIN_ENERGY = 20;
 
-    // 난이도: 쉬움·보통·어려움·매우 어려움 (이름은 lang의 web.defense.level.{번호}). 봇 클리어율 76·50·23·9%로 맞춤 (2026-12-24, docs/research.md)
+    // 난이도: 쉬움·보통·어려움·매우 어려움 (이름은 lang의 web.defense.level.{번호}). 25웨이브까지 막는 비율은
+    // 사람처럼 고르는 봇 79·50·16·5%, 합치기를 먼저 챙기는 봇 90·70·27·8% (2026-12-26, docs/research.md)
     public const int NORMAL = 1;
     public static readonly DefenseLevel[] Levels =
     [
@@ -166,10 +167,12 @@ public static class DefenseRules
     public const int START_TOWERS = 3;
 
     // 같은 포켓몬이 같은 단계로 이만큼 모이면 하나로 합쳐 다음 단계로 진화합니다. 처음 모습 → 1진화 → 2진화(MAX_RANK)
-    // 진화가 그보다 짧은 포켓몬은 남은 단계를 ★로 받습니다. (★마다 데미지 × STAR_POWER)
+    // 진화가 그보다 짧은 포켓몬은 남은 단계를 ★로 받습니다.
+    // 합칠 때마다 데미지 × MERGE_POWER (진화·★ 모두, 진화로 오른 능력치는 따로 곱해짐). 셋이 하나로 줄어드니 3보다 커야 따로 둘 때보다 셉니다.
+    // 바꾸면 적 체력(defense.js WAVE.hp)과 도움말의 숫자(lang의 web.defense.guide.merge)도 같이 맞추기 (2026-12-26, docs/research.md)
     public const int MERGE_COUNT = 3;
     public const int MAX_RANK = 2;
-    public const double STAR_POWER = 1.5;
+    public const double MERGE_POWER = 4;
 
     // 보스 웨이브 (전설 포켓몬)
     public static readonly int[] BossWaves = [5, 10, 15, 20, 25];

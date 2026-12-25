@@ -86,14 +86,14 @@ const PATHS = [
 // --- 웨이브 (n = 1부터) ---
 const WAVE = {
     count: (n) => 6 + Math.round(n * 0.5),                               // 적 수
-    // 적 체력 배수 (웨이브 25에서 약 34배, 20에서 약 22배). 25웨이브로 늘리며 2차 항 0.07 → 0.055. 포켓몬이 레벨·합체로 빨리 강해져서, 예전(0.008, 20에서 약 5.8배)에는
-    // 일반 웨이브가 한 마리도 못 지나가고 보스만 기지를 깎았음. 봇 클리어율 약 40%로 맞춤 (시너지·다시 뽑기를 안 쓰는 봇, 상태이상을 거는 포켓몬 30%, 메가폼이 있는 계열 25% 가정) (2026-12-17, docs/research.md)
-    hp: (n) => 1 + 0.1 * (n - 1) + 0.055 * (n - 1) * (n - 1),
+    // 적 체력 배수 (웨이브 10에서 약 17배, 25에서 약 158배). 합칠 때마다 데미지가 MERGE_POWER배(C# DefenseRules)가 되어서, 합치는 횟수가 쌓이는 뒤쪽일수록 가파르게 올립니다.
+    // 합쳐도 진화로 오른 능력치만큼만 세지던 때(1 + 0.1 × (n - 1) + 0.055 × (n - 1)², 25에서 약 35배)와 보통 난이도에서 막는 비율이 비슷하게(봇 45 → 50%) 맞춘 값 (2026-12-26, docs/research.md)
+    hp: (n) => 1 + 0.2 * (n - 1) + 0.12 * (n - 1) ** 2 + 0.006 * (n - 1) ** 3,
     gap: (n) => Math.max(0.45, 1.1 - n * 0.03),                          // 나오는 간격 (초)
     rosterWindow: (n, size) => Math.min(size, 4 + Math.floor(n / 2)),    // 적 목록(약한 순)에서 앞쪽 몇 종까지 나오는지
 };
 // 끝없는 웨이브: 마지막 웨이브(setup.waves)를 다 막은 뒤 계속하면, 넘어선 수 k마다 아래처럼 어려워집니다. 보스는 bossEvery웨이브마다, twoBosses웨이브부터는 둘씩
-const ENDLESS = { hp: 1.08, count: 0.5, maxCount: 28, gap: 0.008, minGap: 0.28, speed: 0.012, maxSpeed: 1.55, bossEvery: 5, bossHp: 0.02, twoBosses: 50, last: 100 };
+const ENDLESS = { hp: 1.09, count: 0.5, maxCount: 28, gap: 0.008, minGap: 0.28, speed: 0.012, maxSpeed: 1.55, bossEvery: 5, bossHp: 0.02, twoBosses: 50, last: 100 };
 // 타입 적응(어려움부터, C# DefenseRules.Levels의 Adapt): 이 웨이브부터, 가장 많이 놓은 기술 타입 하나가 적에게 덜 통합니다.
 const ADAPT_FROM = 6;
 // 메가진화 (보스를 잡으면 보상에 메가스톤 카드). 메가폼 종족값에 더해 데미지 ×MEGA_POWER, 사거리 +MEGA_RANGE칸
@@ -1235,9 +1235,9 @@ class Game {
         const w = t.weapon;
         const eff = e.def.eff?.[t.line] ?? 1;
         const hits = 1 + (w.extra || 0) * 0.6;
-        const stars = Math.pow(this.setup.starPower || 1, t.stars);
+        const merged = Math.pow(this.setup.mergePower || 1, t.rank); // 합칠 때마다 곱함 (진화해도, ★가 붙어도 같음)
         const syn = (1 + TYPE_SYN[this.typeTier(t)]) * (1 + this.kindSyn(t, "dmg", 0)) * (w.type === this.adapted ? 1 - this.level.adapt : 1);
-        return w.power / 4 * t.def.power * stars * (1 + LEVEL_POWER * (t.level - 1)) * KIND[t.kind].power * syn * this.heldPower(t, eff) * mul * hits * eff * (0.9 + Math.random() * 0.2);
+        return w.power / 4 * t.def.power * merged * (1 + LEVEL_POWER * (t.level - 1)) * KIND[t.kind].power * syn * this.heldPower(t, eff) * mul * hits * eff * (0.9 + Math.random() * 0.2);
     }
 
     // 지닌 물건의 데미지 배수 (힘의머리띠·박식안경·달인의띠)
