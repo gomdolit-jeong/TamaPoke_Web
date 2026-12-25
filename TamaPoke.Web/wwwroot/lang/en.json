@@ -1006,7 +1006,7 @@
   "web.defense.guide.adapt.title": "Type adaptation",
   "web.defense.guide.adapt": "On Hard and above, from wave 6 foes adapt to the move type you placed most and take 25% less damage from it. If two types are tied for the most, they can't adapt.",
   "web.defense.guide.endless.title": "Endless waves",
-  "web.defense.guide.endless": "After wave 25 you can keep going. A boss comes every 5 waves, and your best wave is saved for each difficulty.",
+  "web.defense.guide.endless": "After wave 25 you can keep going. A boss comes every 5 waves, and from wave 50 they come in twos. Your best wave is saved for each difficulty.",
   "web.defense.guide.rank.title": "Ranking and tiers",
   "web.defense.guide.rank": "Ranked by waves × difficulty (Easy 0.8 · Normal 1 · Hard 1.3 · Very hard 1.75), then by KOs. Each tier your record reaches gives a reward once a week. When signed in, your best this week and of all time go up with the Pokémon that dealt the most damage.",
   "web.defense.loading": "Getting the defenders ready…",

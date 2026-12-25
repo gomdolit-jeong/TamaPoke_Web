@@ -93,12 +93,14 @@ const WAVE = {
     rosterWindow: (n, size) => Math.min(size, 4 + Math.floor(n / 2)),    // 적 목록(약한 순)에서 앞쪽 몇 종까지 나오는지
 };
 // 끝없는 웨이브: 마지막 웨이브(setup.waves)를 다 막은 뒤 계속하면, 넘어선 수 k마다 아래처럼 어려워집니다. 보스는 bossEvery웨이브마다, twoBosses웨이브부터는 둘씩
+// (두 숫자는 도움말 web.defense.guide.endless에도 적혀 있으니 바꾸면 같이 고치기)
 const ENDLESS = { hp: 1.09, count: 0.5, maxCount: 28, gap: 0.008, minGap: 0.28, speed: 0.012, maxSpeed: 1.55, bossEvery: 5, bossHp: 0.02, twoBosses: 50, last: 100 };
 // 타입 적응(어려움부터, C# DefenseRules.Levels의 Adapt): 이 웨이브부터, 가장 많이 놓은 기술 타입 하나가 적에게 덜 통합니다.
 const ADAPT_FROM = 6;
 // 메가진화 (보스를 잡으면 보상에 메가스톤 카드). 메가폼 종족값에 더해 데미지 ×MEGA_POWER, 사거리 +MEGA_RANGE칸
 const MEGA_POWER = 1.25, MEGA_RANGE = 0.3, MEGA_CARDS = 3, MEGA_SIZE = 1.2;
 const BOSS_SIZE = 3.1;       // 보스 그림 크기 (칸, 일반 적은 1.25)
+const BOSS_APART = 3;        // 보스가 둘일 때 앞 보스와 벌리는 거리 (칸). 붙어 나오면 그림과 체력 막대가 겹쳐 한 마리처럼 보임
 const BOSS_HP = 5;           // 보스 체력 배수 (그 웨이브 체력 배수에 더 곱함, 일반 적이 세진 만큼 12 → 6 → 5(25웨이브)로 낮춤)
 // 적이 나오는 자리: 길 첫 점은 맵 밖 한 칸이라, 맵에 들어온 첫 칸(몬스터볼)부터 걷습니다. (2026-12-18, 그만큼 길이 1칸 짧아짐)
 const START_D = 1;
@@ -404,6 +406,7 @@ class Game {
         this.banner = null;
         this.spawnQueue = [];
         this.spawnTimer = 0;
+        this.spawnCount = 0;
 
         this.resize();
         this.listen(window, "resize", () => this.resize());
@@ -1048,8 +1051,8 @@ class Game {
         const def = entry.boss ? this.setup.bosses[entry.index] : this.setup.enemies[entry.index];
         const sprite = entry.boss ? this.bossSprites[entry.index] : this.enemySprites[entry.index];
         const hp = def.hp * this.waveHp(n, entry.boss);
-        this.spawnCount = (this.spawnCount ?? -1) + 1;
         const lane = this.nextLane(entry.boss);
+        this.spawnCount++;
         const p = this.pointAt(START_D, lane);
         this.enemies.push({
             def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed * this.waveSpeed(n), d: START_D, lane, x: p.x, y: p.y,
@@ -1061,6 +1064,15 @@ class Game {
     nextLane(boss) {
         if (this.route.gates) return this.gate();
         return this.laneOrder[boss && this.route.order ? 0 : this.spawnCount % this.laneOrder.length];
+    }
+
+    // 보스가 둘이면, 앞 보스가 BOSS_APART칸 앞서간 뒤에 다음 보스를 내보냅니다.
+    // 다음 보스의 길이 더 짧으면 길이 합쳐지는 곳에서 다시 겹치지 않게, 그 차이만큼 더 기다립니다.
+    waitForBoss() {
+        const front = this.spawnQueue[0].boss && this.enemies.find(e => e.boss);
+        if (!front) return false;
+        const shorter = this.lanes[front.lane].length - this.lanes[this.nextLane(true)].length;
+        return front.d < START_D + BOSS_APART + Math.max(0, shorter);
     }
 
     // 입구가 번갈아 열리는 맵(gates)에서 이번 웨이브에 열리는 입구 (준비 시간에는 다음 웨이브의 입구)
@@ -1157,7 +1169,7 @@ class Game {
 
         if (this.phase === "wave") {
             this.spawnTimer -= dt;
-            if (this.spawnQueue.length > 0 && this.spawnTimer <= 0) {
+            if (this.spawnQueue.length > 0 && this.spawnTimer <= 0 && !this.waitForBoss()) {
                 this.spawn(this.spawnQueue.shift());
                 this.spawnTimer = this.waveGap(this.wave + 1);
             }
