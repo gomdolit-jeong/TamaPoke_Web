@@ -4487,13 +4487,17 @@ nav.pet-menu .menu-arena {
         margin: 0.25rem 0 0;
     }
 
-/* 배틀 도트 효과(js/battle-dots.js)와 화면 흔들림. 포켓몬 위, 체력 칸 아래에 그립니다. */
-.battle-dots {
+/* 배틀 도트 효과(js/battle-dots.js)와 화면 흔들림. 포켓몬 위, 체력 칸 아래에 그립니다. (-back은 포켓몬 뒤) */
+.battle-dots,
+.battle-dots-back {
     position: absolute;
-    z-index: 2;
     inset: 0;
     image-rendering: pixelated;
     pointer-events: none;
+}
+
+.battle-dots {
+    z-index: 2;
 }
 
 .battle-field.is-shaking {

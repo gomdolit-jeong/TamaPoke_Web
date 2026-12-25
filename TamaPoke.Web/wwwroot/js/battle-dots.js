@@ -2,8 +2,9 @@
 //   - 한 점은 상대 쪽 2px, 내 쪽 3px (포켓몬 그림의 점 크기와 비슷하게)
 //   - 색은 타입마다 테두리·중간·밝은 색·흰색 4가지뿐, 어두운 테두리 1점, 빛 번짐·반투명 없음
 //   - 그림을 비스듬히 돌리지 않음 (돌리면 점이 격자에서 어긋나 도트처럼 보이지 않음)
-// 장면(scene) 그림은 battle-scenes.js에 있고, 여기서는 캔버스·점 찍기·시간·포켓몬 위치를 맡습니다.
-const { SCENES } = await import(`./battle-scenes.js${new URL(import.meta.url).search}`); // 이 파일과 같은 버전 꼬리(?v=)
+// 장면(scene) 그림은 battle-scenes.js와 battle-boosts.js(자기 능력을 올리는 기술)에 있고, 여기서는 캔버스·점 찍기·시간·포켓몬 위치를 맡습니다.
+const tail = new URL(import.meta.url).search; // 이 파일과 같은 버전 꼬리(?v=)
+const [{ SCENES }, { BOOSTS }] = await Promise.all([import(`./battle-scenes.js${tail}`), import(`./battle-boosts.js${tail}`)]);
 
 const FIELD_W = 288, FIELD_H = 173;
 const DOT_ENEMY = 2, DOT_PLAYER = 3;
@@ -217,11 +218,11 @@ function mouthIn(image, s, dir, r) {
     return null;
 }
 
-// 공격을 준비할 때의 입 위치. 못 찾거나 늦으면 몸 위쪽
-async function mouthOf(side, body) {
+// 공격을 준비할 때의 입 위치. 못 찾거나 늦으면 몸 위쪽. r이 0이면 얼굴 가운데
+async function mouthOf(side, body, r = body.r) {
     const s = shown(side), dir = side === "player" ? 1 : -1;
     const image = s && await Promise.race([headRow(s), sleep(HEAD_WAIT_MS)]);
-    return image && mouthIn(image, s, dir, body.r) || { x: body.x + dir * (body.x1 - body.x0) * 0.25, y: body.y - (body.y1 - body.y0) * 0.2 };
+    return image && mouthIn(image, s, dir, r) || { x: body.x + dir * (body.x1 - body.x0) * 0.25, y: body.y - (body.y1 - body.y0) * 0.2 };
 }
 
 // 입에서 나가는 장면과, 시작점이 입을 따라가는 시간(초).
@@ -237,34 +238,84 @@ function followMouth(ctx) {
 }
 
 // --- 재생 ---
-let running = []; // { scene, dots, layer, image, ctx, startMs }
+let running = []; // { scene, dots, layer, image, ctx, startMs, hiding }
 let timer = 0;
 
 const canvasOf = () => document.querySelector(".battle-field .battle-dots");
+const backOf = () => document.querySelector(".battle-field .battle-dots-back"); // 포켓몬 뒤에 그리는 판
 
-function paint() {
-    const canvas = canvasOf(), now = performance.now();
-    running = canvas ? running.filter(r => now - r.startMs < r.scene.end * 1000) : [];
-    if (!running.length) { clearInterval(timer); timer = 0; }
-    if (!canvas) return;
+function cleared(canvas) {
     const g = canvas.getContext("2d");
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.imageSmoothingEnabled = false;
+    return g;
+}
+
+// 찍어 둔 점을 배틀 화면 크기로 키워 옮깁니다.
+function enlarge(r, g) {
+    r.layer.getContext("2d").putImageData(r.image, 0, 0);
+    g.drawImage(r.layer, 0, 0, r.dots.w * r.dots.size, r.dots.h * r.dots.size);
+}
+
+function paint() {
+    const canvas = canvasOf(), now = performance.now(), live = r => canvas && now - r.startMs < r.scene.end * 1000;
+    for (const r of running) if (!live(r)) r.hiding?.cancel(); // 숨겼던 포켓몬을 다시 보입니다.
+    running = running.filter(live);
+    if (!running.length) { clearInterval(timer); timer = 0; }
+    if (!canvas) return;
+    const g = cleared(canvas), under = cleared(backOf());
     for (const r of running) {
         const t = (now - r.startMs) / 1000;
         if (t < 0) continue;
         if (t < FROM_MOUTH.get(r.scene)) followMouth(r.ctx);
         r.dots.clear();
         try {
+            if (r.ctx.side) drawBehind(r, t, under);
             r.scene.draw(r.dots, t, r.ctx);
         } catch (err) { // 장면 하나가 잘못돼도 나머지는 계속 그립니다.
             console.error("배틀 장면을 그리다 멈췄습니다:", err);
             r.startMs = -Infinity;
             continue;
         }
-        r.layer.getContext("2d").putImageData(r.image, 0, 0);
-        g.drawImage(r.layer, 0, 0, r.dots.w * r.dots.size, r.dots.h * r.dots.size);
+        enlarge(r, g);
     }
+}
+
+// --- 자기 능력을 올리는 장면 (battle-boosts.js) ---
+// 지금 보이는 포켓몬을 읽어 둡니다. 새 모션의 그림을 읽는 동안에는 바로 전 모습을 그대로 씁니다.
+function lookAt(c) {
+    const s = shown(c.side), image = s && readRow(s.offsets + "#pose", s.src, s.row, s.fh).image, b = image && boxOf(image, s.fw, s.fh, s.frame), z = c.size;
+    if (!b) return;
+    const left = s.cx - s.fw * s.dot / 2, top = s.cy - s.fh * s.dot / 2, data = image.data;
+    c.shape = (i, j) => {
+        const x = Math.floor(((i + 0.5) * z - left) / s.dot), y = Math.floor(((j + 0.5) * z - top) / s.dot);
+        if (x < 0 || y < 0 || x >= s.fw || y >= s.fh) return 0;
+        const q = (y * image.width + s.frame * s.fw + x) * 4;
+        return data[q + 3] < 60 ? 0 : (255 << 24 | data[q + 2] << 16 | data[q + 1] << 8 | data[q]) >>> 0;
+    };
+    c.box = [Math.floor((s.cx + b.x0 * s.dot) / z), Math.floor((s.cy + b.y0 * s.dot) / z), Math.ceil((s.cx + b.x1 * s.dot) / z), Math.ceil((s.cy + b.y1 * s.dot) / z)];
+    // 지금 장면만 원본 크기로 오려 둡니다. (drawPosed)
+    c.cell.width = s.fw;
+    c.cell.height = s.fh;
+    c.cell.getContext("2d").putImageData(image, -s.frame * s.fw, 0);
+    c.cellAt = [left, top, s.dot];
+}
+
+// 포켓몬 뒤에 보이는 것: 장면의 뒤쪽 그림과, 옮기거나 키운 포켓몬 (진짜 포켓몬은 그동안 숨김)
+function drawBehind(r, t, g) {
+    const { scene, ctx, dots } = r;
+    lookAt(ctx);
+    if (scene.back) { scene.back(dots, t, ctx); enlarge(r, g); dots.clear(); }
+    if (!ctx.moves || !ctx.cellAt) return;
+    drawPosed(g, ctx, ctx.pose(t));
+    // 그리는 것이 멈춰도 포켓몬이 숨은 채로 남지 않게 끝나는 때를 정해 둡니다.
+    r.hiding ??= spriteOf(ctx.side)?.animate({ visibility: ["hidden", "hidden"] }, (scene.end - t) * 1000 + 300);
+}
+
+// 발끝을 기준으로 키웁니다. 한 점의 크기를 늘 정수로 바꿔서 점이 깨지지 않습니다.
+function drawPosed(g, c, { x = 0, y = 0, dot = c.dot }) {
+    const [left, top, now] = c.cellAt, k = dot / now, [fx, fy] = c.footPx;
+    g.drawImage(c.cell, Math.round(fx + (left - fx) * k + x), Math.round(fy + (top - fy) * k + y), c.cell.width * dot, c.cell.height * dot);
 }
 
 // 장면을 delayMs 뒤에 시작합니다.
@@ -286,8 +337,19 @@ async function contextOf(type, toEnemy) {
         size, x: t.x / size, y: t.y / size, r: radius(t.r), foot: t.y1 / size,
         ax: a.x / size, ay: a.y / size, ar: radius(a.r), afoot: a.y1 / size,
         mx: m.x / size, my: m.y / size, dir: toEnemy ? 1 : -1, type, p: paletteOf(type), colors: paletteOf,
-        user, bodyR: a.r, // 여기서만 씀 (followMouth)
+        user, bodyR: a.r, body: t, // 여기서만 씀 (followMouth, addOwn)
     };
+}
+
+// 자기 능력을 올리는 장면에 더 필요한 것 (battle-boosts.js 맨 위 설명 참고)
+async function addOwn(c, scene, side) {
+    const { body, size } = c, face = await mouthOf(side, body, 0);
+    Object.assign(c, {
+        side, hx: face.x / size, hy: face.y / size, top: body.y0 / size, face: side === "player" ? 1 : -1, dot: shown(side)?.dot ?? size,
+        footPx: [body.x, body.y1], cell: document.createElement("canvas"), shape: () => 0, box: [0, 0, -1, -1],
+        moves: scene.pose && !matchMedia("(prefers-reduced-motion: reduce)").matches, // 움직임 줄이기를 켰으면 포켓몬은 가만히 둡니다.
+        pose: t => c.moves ? scene.pose(t, c) : { x: 0, y: 0 },
+    });
 }
 
 const LATE_MS = 1200; // 그림을 읽는 데 이보다 오래 걸렸으면 그만둡니다. (부른 쪽이 이미 예전 이펙트로 넘어갔을 수 있음)
@@ -295,9 +357,10 @@ const LATE_MS = 1200; // 그림을 읽는 데 이보다 오래 걸렸으면 그�
 // 장면 하나를 delayMs 뒤에 틉니다. toEnemy: 상대 쪽에 보이는지
 // 돌려주는 값: 장면이 끝날 때까지 ms. 못 그리면 -1
 export async function play(name, type, toEnemy, delayMs = 0) {
-    const scene = SCENES[name], began = performance.now();
+    const own = BOOSTS[name], scene = own ?? SCENES[name], began = performance.now();
     if (!scene || !canvasOf()) return -1;
     const ctx = await contextOf(type, toEnemy);
+    if (own) await addOwn(ctx, own, toEnemy ? "enemy" : "player");
     if (performance.now() - began > LATE_MS) return -1;
     run(scene, ctx, delayMs);
     return delayMs + scene.end * 1000;

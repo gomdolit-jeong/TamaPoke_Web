@@ -337,7 +337,6 @@ public sealed partial class PokemonState
         else if (isHit)
         {
             // 위력 0인 변화 기술 (전기자석파, 칼춤, 울음소리 등)
-            PlayBattleMotion(PokemonAnim.ROTATE, 30);
             await UseStatusMoveAsync(playerSkill, userIsPlayer: true);
         }
         else
@@ -569,7 +568,6 @@ public sealed partial class PokemonState
         else if (!playerDodged && enemyHits)
         {
             // 위력 0인 변화 기술
-            _enemyTempActionId = PokemonAnim.ROTATE; _enemyTempActionTimer = 30; UpdateEnemyAnimation(PokemonAnim.ROTATE);
             await UseStatusMoveAsync(enemySkill, userIsPlayer: false);
         }
         else if (playerDodged) { ClearMoveLock(userIsPlayer: false); BattleMessage = L.F("battle.dodged", PlayerBattleName); await Task.Delay(1500); }

@@ -4,10 +4,11 @@ using TamaPoke.Web.Sprites;
 namespace TamaPoke.Web.Game;
 
 // 배틀에서 기술을 쓸 때 보이는 모습
-//   Scene: 장면 그림 이름 (wwwroot/js/battle-scenes.js의 SCENES). 비어 있으면 그림 없이 모션만
+//   Scene: 장면 그림 이름 (wwwroot/js/battle-scenes.js의 SCENES, battle-boosts.js의 BOOSTS). 비어 있으면 그림 없이 모션만
 //   Dash: 상대에게 가서 부딪히는 움직임 (wwwroot/js/battle-dots.js의 DASH). 비어 있으면 제자리에서 짧게 튀어나가는 모션만
 //   Motion: 쓰는 쪽 스프라이트 모션. OnUser: 상대가 아니라 쓰는 쪽에 보이는 장면인지 (변화 기술)
-public readonly record struct MoveLook(string Scene, string Dash = "", int Motion = PokemonAnim.ATTACK, bool OnUser = false);
+//   WithScene: 모션을 장면과 함께 시작해서 장면이 끝날 때까지 재생하는지 (능력을 올리는 기술)
+public readonly record struct MoveLook(string Scene, string Dash = "", int Motion = PokemonAnim.ATTACK, bool OnUser = false, bool WithScene = false);
 
 public static partial class MoveFx
 {
@@ -132,6 +133,40 @@ public static partial class MoveFx
             """,
     });
 
+    // 자기 능력을 올리는 변화 기술: 기술마다 다른 장면(wwwroot/js/battle-boosts.js)과 그동안 재생할 모션.
+    // IDLE은 제자리에 서 있고, 커지거나 뛰어오르는 움직임은 장면이 직접 그립니다.
+    private static readonly Dictionary<string, (string Scene, int Motion)> Boosts = new()
+    {
+        ["Swords Dance"] = ("swordsDance", PokemonAnim.ROTATE),
+        ["Double Team"] = ("doubleTeam", PokemonAnim.IDLE),
+        ["Minimize"] = ("minimize", PokemonAnim.IDLE),
+        ["Growth"] = ("growth", PokemonAnim.IDLE),
+        ["Howl"] = ("howl", PokemonAnim.SHOOT),
+        ["Work Up"] = ("workUp", PokemonAnim.IDLE),
+        ["Sharpen"] = ("sharpen", PokemonAnim.IDLE),
+        ["Stuff Cheeks"] = ("stuffCheeks", PokemonAnim.IDLE),
+        ["Quiver Dance"] = ("quiverDance", PokemonAnim.ROTATE),
+        ["Tail Glow"] = ("tailGlow", PokemonAnim.IDLE),
+        ["Agility"] = ("agility", PokemonAnim.WALK),
+        ["Amnesia"] = ("amnesia", PokemonAnim.IDLE),
+        ["Calm Mind"] = ("calmMind", PokemonAnim.IDLE),
+        ["Meditate"] = ("meditate", PokemonAnim.IDLE),
+        ["Coil"] = ("coil", PokemonAnim.IDLE),
+        ["Nasty Plot"] = ("nastyPlot", PokemonAnim.IDLE),
+        ["Hone Claws"] = ("honeClaws", PokemonAnim.ATTACK),
+        ["Rototiller"] = ("rototiller", PokemonAnim.IDLE),
+        ["Bulk Up"] = ("bulkUp", PokemonAnim.IDLE),
+        ["No Retreat"] = ("noRetreat", PokemonAnim.IDLE),
+        ["Rock Polish"] = ("rockPolish", PokemonAnim.IDLE),
+        ["Charge"] = ("chargeUp", PokemonAnim.CHARGE),
+        ["Dragon Dance"] = ("dragonDance", PokemonAnim.ROTATE),
+        ["Clangorous Soul"] = ("clangorousSoul", PokemonAnim.IDLE),
+        ["Autotomize"] = ("autotomize", PokemonAnim.IDLE),
+        ["Shift Gear"] = ("shiftGear", PokemonAnim.IDLE),
+        ["Gear Up"] = ("gearUp", PokemonAnim.IDLE),
+        ["Geomancy"] = ("geomancy", PokemonAnim.IDLE),
+    };
+
     private static Dictionary<string, string> ByMove(Dictionary<string, string> groups) =>
         groups.SelectMany(g => g.Value.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(move => (move, g.Key)))
             .ToDictionary(p => p.move, p => p.Key);
@@ -163,6 +198,7 @@ public static partial class MoveFx
         string name = skill.NameEn ?? "";
         if (skill.Category == SkillCategory.Status)
         {
+            if (Boosts.TryGetValue(name, out var boost)) return new(boost.Scene, Motion: boost.Motion, OnUser: true, WithScene: true);
             if (OwnScenes.TryGetValue(name, out var own)) return new(own, Motion: PokemonAnim.ROTATE, OnUser: true);
             string foe = Scenes.GetValueOrDefault(name) ?? (skill.Ailment != SkillAilment.None ? SceneForType(skill.Type) : "");
             return new(foe, Motion: PokemonAnim.ROTATE);

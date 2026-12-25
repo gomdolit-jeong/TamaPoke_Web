@@ -15,6 +15,7 @@ public sealed partial class PokemonState
     [JsonIgnore] public Func<string, string, bool, int, Task<double>>? BattleSceneFx { get; set; }
 
     private const double MOTION_MS = 500, MAX_MOTION_MS = 1000;
+    private const double STATUS_MOTION_MS = 30 * LOOP_TICK_MS; // 변화 기술
 
     private static string FxType(SkillInfo skill) => skill.Type.ToString().ToLowerInvariant();
 
@@ -41,19 +42,23 @@ public sealed partial class PokemonState
         UpdateEnemyAnimation(action);
     }
 
-    // 장면을 틀고 끝날 때까지 기다립니다. 못 그리면 false
-    private async Task<bool> PlaySceneAsync(string scene, string type, bool atEnemy, int delayMs = 0)
+    // 장면을 틀고 끝날 때까지 기다립니다. 못 그리면 false. onStart: 장면이 시작될 때 할 일 (끝날 때까지 ms를 받음)
+    private async Task<bool> PlaySceneAsync(string scene, string type, bool atEnemy, int delayMs = 0, Action<double>? onStart = null)
     {
         double endMs = BattleSceneFx is null ? -1 : await BattleSceneFx(scene, type, atEnemy, delayMs);
         if (endMs < 0) return false;
+        onStart?.Invoke(endMs);
         await Task.Delay((int)endMs);
         return true;
     }
 
-    // 변화 기술: 자기를 지키거나 회복하는 기술은 쓴 쪽에, 나머지는 상대 쪽에 보입니다. 보여 줬으면 true
+    // 변화 기술: 자기를 지키거나 회복하거나 능력을 올리는 기술은 쓴 쪽에, 나머지는 상대 쪽에 보입니다. 보여 줬으면 true
     private async Task<bool> PlayStatusMoveFxAsync(SkillInfo skill, bool userIsPlayer)
     {
         var look = MoveFx.For(skill);
+        void Move(double ms) => PlayUserMotion(look.Motion, ms, userIsPlayer);
+        // 능력을 올리는 장면은 가만히 서 있는 몸에 맞춰 그리므로, 자리를 잰 뒤 장면과 함께 움직입니다.
+        if (!look.WithScene) Move(STATUS_MOTION_MS);
         // 노말 타입은 회색이라 회복은 초록, 방어는 하늘색으로 보여 줍니다.
         string color = (look.Scene, skill.Type) switch
         {
@@ -61,7 +66,7 @@ public sealed partial class PokemonState
             ("guard", PokemonType.Normal) => "ice",
             _ => FxType(skill),
         };
-        return look.Scene != "" && await PlaySceneAsync(look.Scene, color, atEnemy: look.OnUser != userIsPlayer);
+        return look.Scene != "" && await PlaySceneAsync(look.Scene, color, atEnemy: look.OnUser != userIsPlayer, onStart: look.WithScene ? Move : null);
     }
 
     // 맞는 순간: 맞은 쪽이 밀려나고, 세게 맞으면 화면이 흔들리고, 급소면 큰 별이 하나 더 터집니다.

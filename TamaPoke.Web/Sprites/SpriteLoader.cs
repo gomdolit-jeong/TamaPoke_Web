@@ -49,7 +49,7 @@ public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
     private static readonly int[] CommonActions = [PokemonAnim.IDLE, PokemonAnim.WALK, PokemonAnim.EAT, PokemonAnim.HOP, PokemonAnim.SLEEP];
 
     // 배틀이 열리면 미리 받아 두는 모션 (첫 공격이 그림을 기다리느라 늦지 않게)
-    private static readonly int[] BattleActions = [PokemonAnim.ATTACK, PokemonAnim.HURT, PokemonAnim.SHOOT, PokemonAnim.DOUBLE, PokemonAnim.SWING, PokemonAnim.ROTATE, PokemonAnim.FAINT];
+    private static readonly int[] BattleActions = [PokemonAnim.ATTACK, PokemonAnim.HURT, PokemonAnim.SHOOT, PokemonAnim.DOUBLE, PokemonAnim.SWING, PokemonAnim.ROTATE, PokemonAnim.CHARGE, PokemonAnim.FAINT];
 
     private readonly record struct AnimInfo(string FileName, int FrameWidth, int FrameHeight, int[] Durations, int HitFrame);
 
