@@ -7,6 +7,7 @@
 @inject SkillDex Skills
 @inject PokemonDex Dex
 @inject IJSRuntime JS
+@inject CloudSave CloudSave
 
 @* 디펜스 화면: 게임은 캔버스(wwwroot/js/defense.js)가 그리고, 웨이브 시작·배속·일시정지·결과는 이 위에 띄웁니다. *@
 <div class="survival-layer defense-layer">
@@ -114,7 +115,7 @@
                         var final = line.Stages[^1];
                         <button type="button" class="survival-card defense-card-mega" @onclick="() => ChooseAsync(index)">
                             <span class="survival-card-head">
-                                <PortraitImage SpritePath="@Dex.SpritePath(final.SpeciesId, mega.Form)" Size="32" />
+                                <PortraitImage SpritePath="@Dex.SpritePath(final.SpeciesId, mega.Form)" />
                                 <strong>@mega.Name</strong>
                                 <span class="survival-card-level">💎 MEGA</span>
                             </span>
@@ -135,7 +136,7 @@
                     var skill = Skills.GetSkill(line.Weapon.SkillId);
                     <button type="button" class="survival-card" @onclick="() => ChooseAsync(index)">
                         <span class="survival-card-head">
-                            <PortraitImage SpritePath="@($"{stage.SpeciesId:D4}")" Size="32" />
+                            <PortraitImage SpritePath="@($"{stage.SpeciesId:D4}")" />
                             <strong>@stage.Name</strong>
                             <span class="survival-card-level">@(option.Have > 0 ? $"{option.Have + 1}/{setup.MergeCount}" : "NEW")</span>
                         </span>
@@ -237,8 +238,13 @@
                     <li>@reward</li>
                 }
             </ul>
+            @if (_rankText.Length > 0)
+            {
+                <p class="survival-rank" role="status">@_rankText</p>
+            }
             <div class="survival-buttons">
-                <button type="button" class="pet-prompt-main" disabled="@(!Pet.CanStartDefense)" @onclick="RetryAsync">@Loc.T("web.survival.retry")</button>
+                <button type="button" class="pet-prompt-main" disabled="@(!Pet.CanStartDefense || _isSubmitting)" @onclick="RetryAsync">@Loc.T("web.survival.retry")</button>
+                @* 인터넷이 끊기면 저장이 끝나지 않을 수 있어서, 저장하는 동안에도 나갈 수 있게 합니다. 저장은 뒤에서 이어집니다. *@
                 <button type="button" @onclick="ExitAsync">@Loc.T("web.survival.exit")</button>
             </div>
             @if (!Pet.CanStartDefense)
@@ -264,6 +270,8 @@
     private DefenseResult? _result;
     private List<string> _rewards = [];
     private bool _isBest;
+    private bool _isSubmitting;
+    private string _rankText = ""; // 랭킹에 저장한 결과
     private DefenseSetup? _setup;
     private List<DefenseOption>? _options;
     private int _rerolls;
@@ -290,6 +298,7 @@
         _wave = 0;
         _speed = 1;
         _isBest = false;
+        _rankText = "";
         _isCleared = false;
         _options = null;
         _items = null;
@@ -400,7 +409,7 @@
     }
 
     [JSInvokable]
-    public void OnGameOver(string json)
+    public async Task OnGameOver(string json)
     {
         var result = JsonSerializer.Deserialize(json, DefenseJsonContext.Default.DefenseResult);
         if (result is null || _result is not null) return;
@@ -411,6 +420,21 @@
         _deals = null;
         (_rewards, bool isBest) = Pet.FinishDefense(_result, _level);
         _isBest |= isBest;
+        StateHasChanged();
+        if (_result.Wave == 0) return; // 한 웨이브도 못 막은 판은 올리지 않음
+
+        if (!CloudSave.IsSignedIn || !CloudSave.IsAccountReady)
+        {
+            _rankText = Loc.T("web.survival.rank.signIn");
+            StateHasChanged();
+            return;
+        }
+        _isSubmitting = true;
+        _rankText = Loc.T("web.survival.rank.saving");
+        StateHasChanged();
+        var (outcome, board) = await Defense.SubmitAsync(Pet, _result, _level);
+        _isSubmitting = false;
+        _rankText = RankStore<DefenseEntry>.OutcomeText(outcome, board, DefenseRules.RecordText);
         StateHasChanged();
     }
 
@@ -428,6 +452,7 @@
 
     private async Task PauseAsync()
     {
+        if (_isCleared) return; // 계속할지 묻는 동안은 이미 멈춰 있음
         _isPaused = true;
         if (_module is not null) await _module.InvokeVoidAsync("setPaused", true);
         await LoadStateAsync();

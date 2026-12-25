@@ -227,7 +227,8 @@ async function mouthOf(side, body) {
 // 입에서 나가는 장면과, 시작점이 입을 따라가는 시간(초).
 // 쏘는 모션은 고개를 젖혔다가 앞으로 내밀어서, 준비할 때의 입 자리에 두면 큰 포켓몬은 머리와 한참 벌어집니다.
 // 뿜는 기술은 끝까지 따라가고, 한 번 쏘는 기술은 쏘는 순간에만 맞춥니다. (이미 날아간 것이 고개를 따라 흔들리지 않게)
-const FROM_MOUTH = new Map([[SCENES.stream, Infinity], [SCENES.beam, Infinity], [SCENES.voice, Infinity], [SCENES.shots, 0.05], [SCENES.orb, 0.05]]);
+const FROM_MOUTH = new Map([[SCENES.stream, Infinity], [SCENES.torrent, Infinity], [SCENES.beam, Infinity], [SCENES.voice, Infinity], [SCENES.shots, 0.05], [SCENES.orb, 0.05], [SCENES.fireBlast, 0.05], [SCENES.inferno, 0.05],
+    [SCENES.cutter, 0.2], [SCENES.spark, 0.2], [SCENES.gloom, 0.2]]);
 
 // 장면이 쓰는 입 자리(mx, my)를 지금 보이는 장면에 맞춥니다. 머리 위치 그림을 아직 못 읽었으면 그대로 둡니다.
 function followMouth(ctx) {
@@ -284,7 +285,7 @@ async function contextOf(type, toEnemy) {
     return {
         size, x: t.x / size, y: t.y / size, r: radius(t.r), foot: t.y1 / size,
         ax: a.x / size, ay: a.y / size, ar: radius(a.r), afoot: a.y1 / size,
-        mx: m.x / size, my: m.y / size, dir: toEnemy ? 1 : -1, type, p: paletteOf(type),
+        mx: m.x / size, my: m.y / size, dir: toEnemy ? 1 : -1, type, p: paletteOf(type), colors: paletteOf,
         user, bodyR: a.r, // 여기서만 씀 (followMouth)
     };
 }

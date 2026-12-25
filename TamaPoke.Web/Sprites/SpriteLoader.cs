@@ -80,14 +80,6 @@ public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
         };
     }
 
-    // 대기 모션 한 칸의 크기 (진화 장면은 이 크기를 기준으로 배율을 정합니다)
-    public async Task<(int Width, int Height)> GetIdleFrameSizeAsync(string path)
-    {
-        var anims = await GetAnimDataAsync(path);
-        if (!anims.TryGetValue(PokemonAnim.IDLE, out var idle)) idle = anims.OrderBy(a => a.Key).First().Value;
-        return (idle.FrameWidth, idle.FrameHeight);
-    }
-
     // 모션의 한 방향 줄에서 실제로 그려진 몸의 자리 (모든 장면을 합친 것, 원본 점 단위)
     // 칸에 빈 자리가 많은 포켓몬도 몸 크기를 알 수 있습니다. 못 재면 칸 전체를 몸으로 봅니다.
     public async Task<SpriteArea> GetBodyAsync(string path, int action, int row)

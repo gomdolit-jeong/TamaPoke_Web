@@ -15,6 +15,15 @@
         <div class="gym-confirm" role="dialog">
             <p>@string.Format(Loc.T("gym.challenge.prompt"), leader.GymName)</p>
             <p class="gym-leader">@leader.LeaderName · Lv.@leader.Level</p>
+            @if (leader.Index < Pet.GymBadges)
+            {
+                int left = Pet.GymRewardsLeft;
+                <p class="today-note">🎁 @(left > 0 ? string.Format(Loc.T("web.gym.rematch"), left) : Loc.T("web.gym.rematchDone"))</p>
+            }
+            @if (StartProblem is { } problem)
+            {
+                <p class="arena-message is-warning">@problem</p>
+            }
             <div class="pet-prompt">
                 <button type="button" class="pet-prompt-main" disabled="@(!Pet.CanStartActivity)" @onclick="Challenge">@Loc.T("profile.challenge")</button>
                 <button type="button" @onclick="() => _selected = null">@Loc.T("common.cancel")</button>
@@ -54,6 +63,13 @@
     [Parameter] public EventCallback<int> OnChallenge { get; set; }
 
     private GymLeaderInfo? _selected;
+
+    // 도전할 수 없는 이유 (알이거나, 자고 있거나, 다른 활동 중)
+    private string? StartProblem =>
+        Pet.CanStartActivity ? null
+        : Pet.IsEgg ? Loc.T("web.survival.egg")
+        : Pet.IsSleeping ? Loc.T("web.survival.sleeping")
+        : Loc.T("web.survival.busy");
 
     private async Task Challenge()
     {

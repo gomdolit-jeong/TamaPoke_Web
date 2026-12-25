@@ -1,0 +1,106 @@
+@typeparam TEntry where TEntry : class, IRankEntry
+@using TamaPoke.Web.Game
+@using TamaPoke.Web.Utils
+@implements IDisposable
+@inject Loc Loc
+@inject PokemonDex Dex
+
+@* 랭킹 탭의 내용 (대전·서바이벌·디펜스): 이번 주·역대 고르기, 이번 주 등급, 지난주 1위, 순위표. 줄은 부르는 쪽이 그립니다. (RankRow) *@
+<div class="rank-scope" role="group" aria-label="@Loc.T("web.rank.scope")">
+    <button type="button" class="@(_isAllTime ? "" : "is-active")" aria-pressed="@(_isAllTime ? "false" : "true")" @onclick="() => ShowAsync(false)">@Loc.T("web.title.thisWeek")</button>
+    <button type="button" class="@(_isAllTime ? "is-active" : "")" aria-pressed="@(_isAllTime ? "true" : "false")" @onclick="() => ShowAsync(true)">@Loc.T("web.rank.all")</button>
+</div>
+
+@if (_isAllTime)
+{
+    <p class="party-note">@Loc.T($"web.rank.all.{Game}")</p>
+}
+else
+{
+    <p class="party-note">@ArenaRules.SeasonText</p>
+    <TierBar Pet="Pet" Game="@Game" Need="Need" NeedNote="@NeedNote" />
+    @if (_champion is { } champion)
+    {
+        <p class="rank-champion">
+            👑 @Loc.T("web.rank.champion")
+            <PortraitImage SpritePath="@Dex.SpritePath(champion.SpeciesId, champion.Form)" FallbackPath="@($"{champion.SpeciesId:D4}")" Size="28" />
+            <strong>@ArenaNames.Display(champion.Nickname, champion.Tag)</strong> @Record(champion)
+        </p>
+    }
+}
+
+@if (_isAllTime && _isLoading)
+{
+    <p class="arena-message" role="status">@Loc.T("web.loading")</p>
+}
+else if ((_isAllTime ? _allTime : Weekly) is not { } board)
+{
+    <p class="arena-message is-warning" role="alert">@Loc.T("web.title.ranksFailed")</p>
+    <button type="button" class="arena-random" @onclick="RetryAsync">@Loc.T("web.arena.retry")</button>
+}
+else if (board.Top.Count == 0)
+{
+    <p class="arena-message">@Loc.T(_isAllTime ? "web.rank.all.empty" : "web.survival.empty")</p>
+}
+else
+{
+    <ol class="arena-list">
+        @for (int i = 0; i < board.Top.Count; i++)
+        {
+            @RowOf(board, board.Top[i], i + 1)
+        }
+    </ol>
+    @if (board.MyRank is null && board.Me is { } me)
+    {
+        <ol class="arena-list arena-list-me">
+            @RowOf(board, me, null)
+        </ol>
+    }
+}
+
+@code {
+    public sealed record Line(TEntry Entry, int? Place, bool IsMe);
+
+    [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
+    [Parameter, EditorRequired] public required string Game { get; set; } // RankTiers.ARENA 등
+    [Parameter] public RankBoard<TEntry>? Weekly { get; set; }            // 이번 주 순위표는 창이 읽습니다. (도전 탭에도 내 기록을 보여 주므로)
+    [Parameter] public EventCallback OnRetryWeekly { get; set; }
+    [Parameter, EditorRequired] public required Func<Task<RankBoard<TEntry>?>> LoadAllTime { get; set; }
+    [Parameter, EditorRequired] public required Func<Task<TEntry?>> LoadChampion { get; set; } // 지난주 1위
+    [Parameter] public EventCallback<RankBoard<TEntry>?> OnAllTime { get; set; } // 역대를 보면 그 순위표, 이번 주로 돌아오면 null
+    [Parameter, EditorRequired] public required Func<RankTier, string> Need { get; set; } // 등급에 닿는 기록
+    [Parameter] public string? NeedNote { get; set; } // 그 기록의 기준 (고른 저주·난이도)
+    [Parameter, EditorRequired] public required Func<TEntry, string> Record { get; set; } // 한 줄로 적은 기록
+    [Parameter, EditorRequired] public required RenderFragment<Line> Row { get; set; }
+
+    private bool _isAllTime, _isLoading, _isClosed;
+    private RankBoard<TEntry>? _allTime;
+    private TEntry? _champion;
+
+    private RenderFragment RowOf(RankBoard<TEntry> board, TEntry entry, int? place) =>
+        Row(new Line(entry, place, board.Me?.Uid is { } uid && entry.Uid == uid));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await OnAllTime.InvokeAsync(null); // 탭을 다시 열면 이번 주부터 보여 주므로, 창에 남은 역대 기록도 지웁니다.
+        _champion = await LoadChampion();
+    }
+
+    public void Dispose() => _isClosed = true;
+
+    private async Task ShowAsync(bool allTime)
+    {
+        _isAllTime = allTime;
+        if (allTime && _allTime is null && !_isLoading)
+        {
+            _isLoading = true;
+            StateHasChanged();
+            _allTime = await LoadAllTime();
+            _isLoading = false;
+            if (_isClosed) return; // 읽는 사이에 다른 탭으로 옮김
+        }
+        await OnAllTime.InvokeAsync(_isAllTime ? _allTime : null);
+    }
+
+    private Task RetryAsync() => _isAllTime ? ShowAsync(true) : OnRetryWeekly.InvokeAsync();
+}

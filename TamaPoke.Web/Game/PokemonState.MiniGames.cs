@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using TamaPoke.Web.Sprites;
+using TamaPoke.Web.Utils;
 
 namespace TamaPoke.Web.Game;
 
@@ -13,6 +14,7 @@ public sealed partial class PokemonState
     private const double GAME_STEP_MS = 33;
     private const double GAME_RESULT_MS = 2000; // 끝난 뒤 결과를 보여주는 시간
     private const double CLEAN_HIT_MS = 500;
+    private const int MEMO_MAX_TRAINING = 6; // 리듬 메모리 한 판에 오르는 방어 훈련치 (점수만큼, 최대)
     private const int ARENA_CENTER = 144;
     private const double POINTER_LIMIT = 100;
     private const double BALL_MAX_X = 261; // 게임판 288 - 공 27
@@ -43,7 +45,7 @@ public sealed partial class PokemonState
     [JsonIgnore] public MiniGame ActiveGame { get; private set; }
     [JsonIgnore] public MiniGame ShownGame { get; private set; }
     [JsonIgnore] public bool IsAnyMiniGameOpen => ActiveGame != MiniGame.None;
-    [JsonIgnore] public bool CanStartActivity => !IsEgg && !IsSleeping && !IsCeremony && !IsAnyMiniGameOpen && !IsBattleOpen;
+    [JsonIgnore] public bool CanStartActivity => !IsEgg && !IsSleeping && !IsCeremony && !IsAnyMiniGameOpen && !IsBattleOpen && !IsSwapMode;
 
     public void StartMiniGame(MiniGame game)
     {
@@ -134,8 +136,11 @@ public sealed partial class PokemonState
         if (_gameResultMs <= 0) ShownGame = MiniGame.None;
     }
 
-    private void EndMiniGame(int poseLoopTicks = 90)
+    private void EndMiniGame(int score, int poseLoopTicks = 90)
     {
+        // 게임마다 하루 첫 판은 상자를 하나 줍니다. (한 번도 못 맞힌 판은 세지 않음)
+        if (score > 0 && TakeDaily($"game.{ActiveGame}", 1)) ShowEvent(L.F("web.reward.firstGame", OpenBoxes(1, PotionBox)));
+
         ActiveGame = MiniGame.None;
         ResetPosition();
         _gamePosY = 0;
@@ -225,7 +230,7 @@ public sealed partial class PokemonState
         Fullness = Math.Max(Fullness - 5, 5);
         Weight = Math.Max(Weight - GameScore * 2, 0);
         Bond = Clamp100(Bond + 2);
-        EndMiniGame();
+        EndMiniGame(GameScore);
     }
 
     // --- 2. 과일 받기 ---
@@ -271,7 +276,7 @@ public sealed partial class PokemonState
         TrSpeed = Math.Min(100, TrSpeed + CatchScore / 5);
         Fullness = Clamp100(Fullness + 10 + CatchScore);
         Energy = Math.Max(Energy - 10, 5);
-        EndMiniGame();
+        EndMiniGame(CatchScore);
     }
 
     // --- 3. 리듬 메모리 ---
@@ -340,7 +345,10 @@ public sealed partial class PokemonState
 
     public void SubmitMemoInput(int button)
     {
-        if (ActiveGame != MiniGame.Memo || _memoPhase != MemoPhase.Input) return;
+        if (ActiveGame != MiniGame.Memo) return;
+        // 앞에 누른 칸이 아직 반짝이는 중이면 바로 판정하고 다음 칸을 받습니다. (빠르게 눌러도 빠지지 않게)
+        if (_memoPhase == MemoPhase.InputFlash) ResolveMemoInput();
+        if (_memoPhase != MemoPhase.Input) return;
 
         PlaySound?.Invoke(SoundEffects.Tap);
         _memoPendingInput = button;
@@ -373,10 +381,11 @@ public sealed partial class PokemonState
     {
         MemoStatusKey = "memo.wrong";
         if (MemoScore > MemoHighScore) MemoHighScore = MemoScore;
+        TrDef = Math.Min(100, TrDef + Math.Min(MemoScore, MEMO_MAX_TRAINING));
         Bond = Clamp100(Bond + 5 + MemoScore * 2);
         Energy = Math.Max(Energy - 5, 5);
         Fullness = Math.Max(Fullness - 2, 5);
-        EndMiniGame();
+        EndMiniGame(MemoScore);
     }
 
     // --- 4. 오염 청소 ---
@@ -414,7 +423,7 @@ public sealed partial class PokemonState
             x = ARENA_CENTER + Math.Cos(angle) * radius - 15;
             y = ARENA_CENTER + Math.Sin(angle) * radius - 15;
         }
-        while (x is > 90 and < 190 && y > 230); // 그만하기 버튼과 겹치지 않게
+        while (x is > 74 and < 190 && y > 203); // 그만하기 버튼과 겹치지 않게 (휴대폰에서는 버튼이 더 높고 넓음)
 
         _dirtItems.Add(new DirtItem(++_dirtIdCounter, x, y));
         if (_dirtItems.Count >= 3) EndCleanGame();
@@ -440,6 +449,6 @@ public sealed partial class PokemonState
         Hygiene = Clamp100(Hygiene + 10 + CleanScore);
         Bond = Clamp100(Bond + 2 + CleanScore / 5);
         Energy = Math.Max(Energy - 5, 5);
-        EndMiniGame(30);
+        EndMiniGame(CleanScore, 30);
     }
 }

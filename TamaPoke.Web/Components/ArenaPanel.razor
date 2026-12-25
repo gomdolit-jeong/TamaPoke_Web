@@ -19,21 +19,27 @@
         <button type="button" role="tab" aria-selected="@(_showRanking ? "true" : "false")" class="@(_showRanking ? "is-active" : "")" @onclick="() => _showRanking = true">@Loc.T("web.arena.tab.ranking")</button>
     </div>
 
-    @if (_board is { } top && !Pet.IsEgg && (IsSignedIn || IsDebugBuild))
+    @if (_board is { } weekly && !Pet.IsEgg && (IsSignedIn || IsDebugBuild))
     {
-        @* 탭을 바꿔도, 목록을 내려도 내 기록은 위에 남습니다. *@
+        @* 탭을 바꿔도, 목록을 내려도 내 기록은 위에 남습니다. (역대 순위를 보는 동안은 역대 기록) *@
+        bool isAllTime = _showRanking && _allTime is not null;
+        var me = isAllTime ? _allTime!.Me! : weekly.Me;
+        int? myRank = isAllTime ? _allTime!.MyRank : weekly.MyRank;
         <div class="arena-me">
-            <span>@string.Format(Loc.T("web.arena.me"), top.Me.Points, top.Me.Wins, top.Me.Losses)</span>
-            @if (_showRanking && top.MyRank is not null)
+            <span>@string.Format(Loc.T(isAllTime ? "web.arena.me.all" : "web.arena.me"), me.Points, me.Wins, me.Losses)</span>
+            @if (_showRanking && myRank is not null)
             {
                 <button type="button" class="arena-jump" @onclick="JumpToMeAsync">@Loc.T("web.arena.jump")</button>
             }
-            <span class="arena-rank">@(top.MyRank is int rank ? string.Format(Loc.T("web.arena.rank"), rank) : Loc.T("web.arena.unranked"))</span>
+            <span class="arena-rank">@(myRank is int rank ? string.Format(Loc.T("web.arena.rank"), rank) : Loc.T("web.arena.unranked"))</span>
         </div>
     }
 
-    <div class="arena-body">
-        <p class="party-note">@SeasonText</p>
+    <div class="arena-body" @key="_showRanking">
+        @if (!_showRanking)
+        {
+            <p class="party-note">@ArenaRules.SeasonText</p>
+        }
 
         @if (Pet.IsEgg)
         {
@@ -54,19 +60,15 @@
         }
         else if (_showRanking)
         {
-            var board = _board;
-            <ol class="arena-list">
-                @for (int i = 0; i < board.Top.Count; i++)
-                {
-                    @RankRow(board.Top[i], i + 1, board.Top[i].Uid == board.Me.Uid)
-                }
-            </ol>
-            @if (board.MyRank is null)
-            {
-                <ol class="arena-list arena-list-me">
-                    @RankRow(board.Me, null, true)
-                </ol>
-            }
+            <RankList TEntry="ArenaEntry" Pet="Pet" Game="@RankTiers.ARENA" Weekly="RanksOf(_board)" LoadAllTime="LoadAllTimeAsync" LoadChampion="LoadChampionAsync"
+                      OnAllTime="board => _allTime = board" Need="tier => ScoreText(RankTiers.CutOf(RankTiers.ARENA, tier))" Record="entry => ScoreText(entry.Points)">
+                <Row>
+                    <RankRow Game="@RankTiers.ARENA" Entry="context.Entry" Place="context.Place" IsMe="context.IsMe" Record="@ScoreText(context.Entry.Points)">
+                        <span class="party-level">@PokemonText(context.Entry)</span>
+                        <span class="party-level">@RecordText(context.Entry)</span>
+                    </RankRow>
+                </Row>
+            </RankList>
         }
         else
         {
@@ -77,7 +79,8 @@
             }
 
             @* 규칙과 닉네임은 접어 두고, 닉네임이 없을 때만 펼쳐 둡니다. *@
-            <details class="arena-info" open="@string.IsNullOrEmpty(board.Me.Nickname)">
+            @* 닉네임을 처음 저장해도 접히지 않아야 저장했다는 안내가 보입니다. *@
+            <details class="arena-info" open="@(string.IsNullOrEmpty(board.Me.Nickname) || _nickMessage is not null)">
                 <summary>@Loc.T("web.arena.info")</summary>
                 <p class="party-note">@Loc.T("web.arena.rules")</p>
                 <form class="arena-nick" @onsubmit="SaveNicknameAsync" @onsubmit:preventDefault>
@@ -97,7 +100,14 @@
                 }
             </details>
 
-            <button type="button" class="arena-random" disabled="@(!CanChallenge || Opponents.Count == 0)" @onclick="ChallengeRandom">@Loc.T("web.arena.random")</button>
+            <p class="today-note">🎁 @(Pet.ArenaBoxesLeft > 0 ? string.Format(Loc.T("web.today.boxes"), Pet.ArenaBoxesLeft) : Loc.T("web.today.boxesDone"))</p>
+            <p class="today-note">@Pet.DailyFirstText(RankTiers.ARENA)</p>
+
+            <button type="button" class="arena-random" disabled="@(!CanChallenge)" @onclick="ChallengeRandom">@Loc.T("web.arena.random")</button>
+            @if (Pet.IsSleeping)
+            {
+                <p class="arena-message is-warning">@Loc.T("web.survival.sleeping")</p>
+            }
 
             @if (Opponents.Count == 0)
             {
@@ -106,15 +116,16 @@
             <ol class="arena-list">
                 @foreach (var entry in NearbyOpponents)
                 {
-                    <li class="arena-row">
-                        @Sprite(entry)
-                        <span class="party-info">
-                            <span class="party-name">@ArenaNames.Display(entry)</span>
-                            <span class="party-level">@PokemonText(entry) · @string.Format(Loc.T("web.arena.score"), entry.Points)</span>
-                            <span class="arena-stakes">@string.Format(Loc.T("web.arena.stakes"), ArenaRules.WinPoints(board.Me, entry), ArenaRules.LossPoints(board.Me, entry))</span>
-                        </span>
-                        <button type="button" class="arena-fight" disabled="@(!CanChallenge)" @onclick="() => Challenge(entry)">@Loc.T("web.arena.fight")</button>
-                    </li>
+                    @FoeRow(entry, board.Me)
+                }
+            </ol>
+
+            <h3>@Loc.T("web.arena.bots")</h3>
+            <p class="party-note">@Loc.T("web.arena.bots.note")</p>
+            <ol class="arena-list">
+                @foreach (var bot in _bots)
+                {
+                    @FoeRow(bot, board.Me)
                 }
             </ol>
         }
@@ -127,6 +138,8 @@
     [Parameter] public EventCallback<(ArenaEntry Foe, ArenaEntry Me)> OnChallenge { get; set; }
 
     private ArenaBoard? _board;
+    private RankBoard<ArenaEntry>? _allTime; // 역대 순위를 보는 동안만
+    private List<ArenaEntry> _bots = [];     // 컴퓨터 트레이너 (내 레벨에 맞춤)
     private bool _isLoading;
     private bool _showRanking;
     private string? _nickname;
@@ -144,43 +157,45 @@
     private IEnumerable<ArenaEntry> NearbyOpponents =>
         Opponents.OrderBy(e => Math.Abs(e.Level - ArenaRules.ArenaLevel(Pet.Level))).ThenByDescending(e => e.Points).Take(NEARBY_COUNT);
 
-    private string SeasonText
+    private string ScoreText(int points) => string.Format(Loc.T("web.arena.score"), points);
+
+    private string RecordText(ArenaEntry entry)
     {
-        get
-        {
-            var (start, end) = ArenaRules.SeasonRange(DateTime.UtcNow);
-            return string.Format(Loc.T("web.arena.season"), start.ToString("M/d"), end.ToString("M/d"));
-        }
+        int games = entry.Wins + entry.Losses;
+        return string.Format(Loc.T("web.arena.record"), entry.Wins, entry.Losses, games == 0 ? 0 : entry.Wins * 100 / games);
     }
 
-    private string PokemonText(ArenaEntry entry) => $"{(entry.Shiny ? "✨" : "")}{Dex.GetName(entry.SpeciesId, Loc.Language)} Lv.{entry.Level}";
+    // 컴퓨터 트레이너의 포켓몬은 대전을 시작할 때 정해지므로 레벨만 보여 줍니다.
+    private string PokemonText(ArenaEntry entry) => entry.IsBot ? $"Lv.{entry.Level}" : $"{(entry.Shiny ? "✨" : "")}{Dex.GetName(entry.SpeciesId, Loc.Language)} Lv.{entry.Level}";
 
     private RenderFragment Sprite(ArenaEntry entry) =>
         @<span class="party-sprite"><PortraitImage SpritePath="@Dex.SpritePath(entry.SpeciesId, entry.Form)" FallbackPath="@($"{entry.SpeciesId:D4}")" /></span>;
 
-    // 순위표 한 줄: 순위(1~3위는 메달), 포켓몬, 닉네임, 점수, 전적
-    private RenderFragment RankRow(ArenaEntry entry, int? place, bool isMe)
-    {
-        int games = entry.Wins + entry.Losses;
-        string record = string.Format(Loc.T("web.arena.record"), entry.Wins, entry.Losses, games == 0 ? 0 : entry.Wins * 100 / games);
-        string placeText = place switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", int n => n.ToString(), null => "-" };
-        return @<li class="arena-row @(isMe ? "is-me" : "")">
-            <span class="arena-place">@placeText</span>
-            @Sprite(entry)
+    // 대전 상대 한 줄
+    private RenderFragment FoeRow(ArenaEntry entry, ArenaEntry me) =>
+        @<li class="arena-row">
+            @if (entry.IsBot)
+            {
+                <span class="party-sprite"><img class="portrait arena-ball" src="ui/icon_ball.png" alt="" /></span>
+            }
+            else
+            {
+                @Sprite(entry)
+            }
             <span class="party-info">
-                <span class="party-name">@ArenaNames.Display(entry) <small class="arena-tag">@entry.Tag</small></span>
-                <span class="party-level">@PokemonText(entry)</span>
-                <span class="party-level">@record</span>
+                <span class="party-name">@ArenaNames.Display(entry)</span>
+                <span class="party-level">@PokemonText(entry) · @ScoreText(entry.Points)</span>
+                <span class="arena-stakes">@string.Format(Loc.T("web.arena.stakes"), ArenaRules.WinPoints(me, entry), ArenaRules.LossPoints(me, entry))</span>
             </span>
-            <span class="arena-score">@string.Format(Loc.T("web.arena.score"), entry.Points)</span>
+            <button type="button" class="arena-fight" disabled="@(!CanChallenge)" @onclick="() => Challenge(entry)">@Loc.T("web.arena.fight")</button>
         </li>;
-    }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         if (Pet.IsEgg) return;
+        _bots = ArenaTrainers.Build(Pet.Level);
         if (!IsSignedIn)
         {
             _board = SampleBoard();
@@ -192,7 +207,15 @@
         _board = await Arena.LoadAsync(Pet);
         _nickname = _board?.Me.Nickname;
         _isLoading = false;
+        if (_board is not null) _ = Arena.PrepareAllTimeAsync(Pet);
     }
+
+    private static RankBoard<ArenaEntry>? RanksOf(ArenaBoard? board) => board is null ? null : new(board.Season, board.Me, board.MyRank, board.Top);
+
+    private async Task<RankBoard<ArenaEntry>?> LoadAllTimeAsync() => RanksOf(IsSignedIn ? await Arena.LoadAsync(Pet, allTime: true) : SampleBoard());
+
+    private async Task<ArenaEntry?> LoadChampionAsync() =>
+        IsSignedIn ? (await Arena.Ranks.LoadTopAsync(ArenaRules.LastWeek, 1))?.FirstOrDefault(e => e.HasPlayed) : _board?.Top.FirstOrDefault();
 
     private async Task SaveNicknameAsync()
     {
@@ -229,10 +252,10 @@
 
     private async Task JumpToMeAsync() => await JS.InvokeVoidAsync("tamaPoke.scrollToElement", ".arena-row.is-me");
 
-    private Task Challenge(ArenaEntry foe) => _board is { } board ? OnChallenge.InvokeAsync((foe, board.Me)) : Task.CompletedTask;
+    private Task Challenge(ArenaEntry foe) =>
+        _board is { } board ? OnChallenge.InvokeAsync((foe.IsBot ? ArenaTrainers.Draw(foe, Dex, Random.Shared) : foe, board.Me)) : Task.CompletedTask;
 
-    private Task ChallengeRandom() =>
-        ArenaRules.PickRandomFoe(Opponents, ArenaRules.ArenaLevel(Pet.Level), Random.Shared) is { } foe ? Challenge(foe) : Task.CompletedTask;
+    private Task ChallengeRandom() => _board is { } board ? Challenge(ArenaRules.PickRandomFoe(board.Me, Opponents, _bots, Random.Shared)) : Task.CompletedTask;
 
 #if DEBUG
     private static bool IsDebugBuild => true;
@@ -249,7 +272,7 @@
     {
         var random = new Random(Pet.SpeciesId * 7919 + 17);
         var entries = new List<ArenaEntry>();
-        for (int i = 0; i < ArenaService.TOP_COUNT - 1; i++)
+        for (int i = 0; i < RankBoard<ArenaEntry>.TOP_COUNT - 1; i++)
         {
             int species = Dex.PickWildSpecies([1, 2, 3, 4, 5, 6, 7, 8, 9]);
             int wins = random.Next(0, 40), losses = random.Next(0, 30);

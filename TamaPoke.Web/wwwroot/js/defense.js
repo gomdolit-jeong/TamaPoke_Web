@@ -7,26 +7,23 @@
 // --- 맵 (가로 16칸 × 세로 9칸 기준. 세로 화면에서는 x와 y를 바꿔 9 × 16으로 씁니다) ---
 const MAP_COLS = 16, MAP_ROWS = 9;
 // 길 모양: 꺾이는 칸 목록 (칸 번호, 그릴 때는 칸 가운데). 첫 칸은 맵 밖(들어오는 곳), 마지막 칸이 기지입니다.
-// 판마다 하나를 무작위로 고릅니다. 길이는 모두 34~38칸 안팎으로 맞추고, 나란한 길 사이에는 풀밭을 2칸 이상 둡니다.
+// 판마다 하나를 무작위로 고릅니다. 길이는 모두 34~38칸 안팎으로 맞추고, 나란한 길 사이에는 빈 칸을 2칸 이상 둡니다.
 // 맵 하나 = 갈래(lane) 목록. 갈래 하나는 입구부터 출구까지의 꺾은선이고, 적은 갈래를 번갈아 걷습니다.
+// 적 체력은 모든 맵이 같습니다. 맵은 무작위라, 길 모양만으로 난이도(보통의 봇 클리어율)가 비슷한 맵만 넣습니다. (2026-12-25, docs/research.md)
 const PATHS = [
     [[[-1, 1], [11, 1], [11, 4], [4, 4], [4, 7], [15, 7]]],                    // S자 (36칸)
     [[[2, -1], [2, 7], [13, 7], [13, 1], [6, 1], [6, 4], [9, 4]]],              // 위에서 내려와 한 바퀴, 가운데 기지 (38칸, 34칸일 때 다른 길보다 많이 어려워 늘림)
     [[[-1, 1], [12, 1], [12, 7], [3, 7], [3, 4], [8, 4]]],                      // 소용돌이 (36칸)
     [[[1, -1], [1, 7], [5, 7], [5, 1], [9, 1], [9, 7], [13, 7], [13, 1]]],      // 세로 지그재그 (38칸)
     [[[16, 7], [10, 7], [10, 4], [14, 4], [14, 1], [2, 1], [2, 6], [6, 6]]],    // 오른쪽에서 들어와 왼쪽 기지 (37칸)
-    // ↓ 여러 갈래 맵 (2026-12-18, 타워 디펜스 맵 유형 조사: docs/research.md). order: 적이 갈래를 고르는 차례 (없으면 번갈아)
+    // ↓ 여러 갈래 맵 (2026-12-18, 타워 디펜스 맵 유형 조사: docs/research.md). order: 적이 갈래를 고르는 차례 (없으면 번갈아). 첫 번째는 먼 길이고, 보스는 늘 먼 길로 갑니다.
     [[[-1, 1], [13, 1], [13, 4], [9, 4], [9, 7], [2, 7], [2, 4], [5, 4]],        // 갈림길: 오른쪽에서 두 갈래로 갈라졌다 다시 합쳐짐 (37칸)
      [[-1, 1], [13, 1], [13, 7], [9, 7], [2, 7], [2, 4], [5, 4]]],
     [[[-1, 1], [6, 1], [6, 4], [10, 4], [10, 1], [13, 1], [13, 7], [15, 7]],     // 두 입구 협곡: 입구 2개가 가운데서 합쳐짐 (27칸)
      [[-1, 7], [6, 7], [6, 4], [10, 4], [10, 1], [13, 1], [13, 7], [15, 7]]],
-    { lanes: [[[-1, 1], [2, 1], [2, 7], [15, 7]],                                 // 지름길과 산길: 5마리 중 1마리만 지름길 (22칸 / 36칸)
-              [[-1, 1], [2, 1], [13, 1], [13, 4], [6, 4], [6, 7], [15, 7]]],
-      order: [1, 1, 1, 1, 0] },
     [[[-1, 1], [13, 1], [13, 4], [8, 4], [2, 4], [2, 7], [5, 7]],                // 두 출구: 가운데서 갈라져 서로 다른 포탈로 (34칸 / 31칸)
      [[-1, 1], [13, 1], [13, 4], [8, 4], [8, 7], [14, 7]]],
-    [[[-1, 4], [3, 4], [3, 7], [12, 7], [12, 1], [3, 1], [3, 4], [5, 4]]],       // 순환로: 섬을 한 바퀴 돌아 입구 길을 가로질러 가운데로 (36칸)
-    // ↓ 자동 생성 맵 40개 (tools/make_defense_maps.mjs 150 7 로 만든 후보 중, 봇 40판 클리어율 40~75%에서 55%에 가까운 것을 종류별로 고름. 2026-12-18)
+    // ↓ 자동 생성 맵 38개 (tools/make_defense_maps.mjs 150 7 로 만든 후보 중, 봇 40판 클리어율 40~75%에서 55%에 가까운 것을 종류별로 고름. 2026-12-18)
     [[[-1, 0], [5, 0], [5, 7], [9, 7], [9, 4], [15, 4], [15, 0], [9, 0]]], // 한 길 35칸, 봇 55%
     [[[8, 9], [8, 7], [5, 7], [5, 4], [2, 4], [2, 0], [8, 0], [8, 4], [11, 4], [11, 7], [14, 7]]], // 한 길 33칸, 봇 55%
     [[[12, -1], [12, 1], [5, 1], [5, 4], [12, 4], [12, 7], [1, 7], [1, 4]]], // 한 길 35칸, 봇 55%
@@ -65,10 +62,26 @@ const PATHS = [
     [[[16, 1], [15, 1], [15, 4], [12, 4], [12, 8], [1, 8], [1, 4], [8, 4], [8, 1]], [[16, 1], [15, 1], [15, 4], [12, 4], [12, 8], [1, 8], [1, 4], [5, 4], [5, 1]]], // 출구 2개 35/32칸, 봇 53%
     [[[8, 9], [8, 7], [2, 7], [2, 0], [5, 0], [5, 4], [11, 4], [11, 7], [14, 7]], [[8, 9], [8, 7], [2, 7], [2, 0], [5, 0], [5, 4], [8, 4], [8, 0], [11, 0]]], // 출구 2개 33/31칸, 봇 53%
     [[[-1, 4], [0, 4], [0, 0], [3, 0], [3, 8], [6, 8], [6, 4], [12, 4], [12, 8], [15, 8]], [[-1, 4], [0, 4], [0, 0], [3, 0], [3, 8], [6, 8], [6, 4], [12, 4], [12, 8], [9, 8]]], // 출구 2개 35/35칸, 봇 53%
-    { lanes: [[[2, 9], [2, 8], [12, 8], [12, 4], [15, 4], [15, 0], [9, 0], [9, 4], [5, 4]], [[2, 9], [2, 0], [9, 0], [9, 4], [5, 4]]], order: [0, 0, 0, 0, 1] }, // 지름길 35/23칸, 봇 53%
-    { lanes: [[[2, 9], [2, 1], [5, 1], [5, 4], [12, 4], [12, 1], [15, 1], [15, 8], [12, 8]], [[2, 9], [2, 1], [5, 1], [5, 4], [9, 4], [9, 8], [12, 8]]], order: [0, 0, 0, 0, 1] }, // 지름길 36/24칸, 봇 53%
+    // ↓ 갈래가 더 많은 맵 16개 (2026-12-25, 같은 도구로 종류마다 따로(80 11 detour, 80 11 triple, 80 11 both, 80 11 gates) 만든 후보 중, 봇 400판 클리어율이 다른 맵과 같은 범위(47~60%)인 것을 고름)
+    //   gates: 입구가 웨이브마다 하나씩 번갈아 열림
+    { lanes: [[[-1, 7], [5, 7], [5, 4], [2, 4], [2, 1], [8, 1], [8, 7], [11, 7], [11, 4], [14, 4]], [[-1, 7], [5, 7], [5, 4], [2, 4], [2, 1], [14, 1], [14, 4]]], order: [0, 0, 0, 0, 1] }, // 지름길 35/29칸, 봇 56%
+    { lanes: [[[12, -1], [12, 4], [15, 4], [15, 7], [6, 7], [6, 4], [9, 4], [9, 0], [3, 0]], [[12, -1], [12, 4], [15, 4], [15, 7], [6, 7], [6, 4], [3, 4], [3, 0]]], order: [0, 0, 0, 0, 1] }, // 지름길 35/29칸, 봇 57%
+    { lanes: [[[4, 9], [4, 7], [1, 7], [1, 4], [4, 4], [4, 1], [14, 1], [14, 4], [11, 4], [11, 7], [14, 7]], [[4, 9], [4, 7], [8, 7], [8, 1], [14, 1], [14, 4], [11, 4], [11, 7], [14, 7]]], order: [0, 0, 0, 0, 1] }, // 지름길 35/29칸, 봇 56%
+    { lanes: [[[14, 9], [14, 0], [11, 0], [11, 4], [8, 4], [8, 0], [4, 0], [4, 4], [1, 4], [1, 8]], [[14, 9], [14, 8], [11, 8], [11, 4], [8, 4], [8, 0], [4, 0], [4, 4], [1, 4], [1, 8]]], order: [0, 0, 0, 0, 1] }, // 지름길 37/29칸, 봇 56%
+    [[[-1, 4], [8, 4], [8, 1], [11, 1], [11, 4], [14, 4], [14, 7], [8, 7]], [[1, -1], [1, 1], [11, 1], [11, 4], [14, 4], [14, 7], [8, 7]], [[1, 9], [1, 7], [4, 7], [4, 4], [8, 4], [8, 1], [11, 1], [11, 4], [14, 4], [14, 7], [8, 7]]], // 입구 3개 29/26/32칸, 봇 56%
+    [[[14, -1], [14, 0], [8, 0], [8, 4], [4, 4], [4, 7], [1, 7], [1, 0], [4, 0]], [[14, 9], [14, 4], [4, 4], [4, 7], [1, 7], [1, 0], [4, 0]], [[11, 9], [11, 7], [8, 7], [8, 4], [4, 4], [4, 7], [1, 7], [1, 0], [4, 0]]], // 입구 3개 30/30/27칸, 봇 50%
+    [[[-1, 0], [3, 0], [3, 4], [7, 4], [7, 7], [10, 7], [10, 0], [13, 0], [13, 4]], [[0, 9], [0, 4], [7, 4], [7, 7], [10, 7], [10, 0], [13, 0], [13, 4]], [[3, 9], [3, 4], [7, 4], [7, 7], [10, 7], [10, 0], [13, 0], [13, 4]]], // 입구 3개 31/31/28칸, 봇 56%
+    [[[16, 4], [14, 4], [14, 1], [8, 1], [8, 7], [1, 7], [1, 4], [4, 4]], [[16, 7], [11, 7], [11, 1], [8, 1], [8, 7], [1, 7], [1, 4], [4, 4]], [[-1, 1], [8, 1], [8, 7], [1, 7], [1, 4], [4, 4]]], // 입구 3개 29/32/27칸, 봇 53%
+    [[[1, -1], [1, 4], [5, 4], [5, 7], [15, 7], [15, 4], [8, 4]], [[1, 9], [1, 4], [5, 4], [5, 7], [15, 7], [15, 4], [12, 4], [12, 1]]], // 입구 2개·출구 2개 31/30칸, 봇 56%
+    [[[15, 9], [15, 1], [5, 1], [5, 4], [1, 4], [1, 8]], [[12, 9], [12, 8], [8, 8], [8, 4], [12, 4], [12, 1], [5, 1], [5, 4], [1, 4], [1, 1]]], // 입구 2개·출구 2개 28/32칸, 봇 49%
+    [[[16, 0], [5, 0], [5, 7], [9, 7], [9, 4], [15, 4]], [[2, 9], [2, 0], [5, 0], [5, 7], [9, 7], [9, 4], [12, 4], [12, 7]]], // 입구 2개·출구 2개 30/31칸, 봇 52%
+    [[[-1, 7], [5, 7], [5, 4], [2, 4], [2, 0], [11, 0], [11, 4]], [[11, 9], [11, 7], [5, 7], [5, 4], [2, 4], [2, 0], [14, 0]]], // 입구 2개·출구 2개 28/29칸, 봇 52%
+    { lanes: [[[16, 0], [4, 0], [4, 7], [8, 7], [8, 4], [11, 4], [11, 7], [14, 7]], [[-1, 7], [1, 7], [1, 0], [4, 0], [4, 7], [8, 7], [8, 4], [11, 4], [11, 7], [14, 7]]], gates: true }, // 번갈아 열리는 입구 34/34칸, 봇 56%
+    { lanes: [[[13, 9], [13, 4], [10, 4], [10, 8], [3, 8], [3, 4], [7, 4], [7, 1], [3, 1]], [[13, -1], [13, 1], [10, 1], [10, 8], [3, 8], [3, 4], [7, 4], [7, 1], [3, 1]]], gates: true }, // 번갈아 열리는 입구 33/33칸, 봇 52%
+    { lanes: [[[-1, 8], [4, 8], [4, 4], [8, 4], [8, 0], [11, 0], [11, 8], [14, 8], [14, 4]], [[1, -1], [1, 0], [4, 0], [4, 4], [8, 4], [8, 0], [11, 0], [11, 8], [14, 8], [14, 4]]], gates: true }, // 번갈아 열리는 입구 34/33칸, 봇 57%
+    { lanes: [[[16, 0], [14, 0], [14, 4], [8, 4], [8, 7], [5, 7], [5, 4], [2, 4], [2, 0], [8, 0]], [[16, 7], [11, 7], [11, 4], [8, 4], [8, 7], [5, 7], [5, 4], [2, 4], [2, 0], [8, 0]]], gates: true }, // 번갈아 열리는 입구 33/32칸, 봇 57%
 ];
-// 타워는 길이 아닌 풀밭 칸이면 어디든 놓을 수 있습니다. (배치 칸을 정해 두지 않음)
+// 타워는 길이 아닌 칸이면 어디든 놓을 수 있습니다. (배치 칸을 정해 두지 않음)
 
 // --- 웨이브 (n = 1부터) ---
 const WAVE = {
@@ -173,6 +186,7 @@ const DEALS = {
     giant: { waves: 2, boss: 1.25, more: 1 },   // 보상: 이 판이 끝날 때까지 포켓몬 카드가 한 장 더 나오고, 다시 뽑기도 한 번 더
     brink: { waves: 3, leak: 1.5, item: 1 },    // 보상: 지닌 물건 고르기
 };
+const TEAM_SIZE = 5;          // 순위표에 올리는 포켓몬 수 (C# DefenseRules.TEAM_SIZE와 같게)
 const DEAL_EVERY = 5, DEAL_AT = 3, DEAL_CARDS = 2;
 const CARDS = 3, MAX_CARDS = 5;      // 포켓몬 카드 수
 // 공격 대상 고르기: 선두(출구에 가장 가까운 적), 강함(지금 체력이 가장 많은 적), 가까움. 주변을 모두 때리는 공격 모양은 고를 필요가 없습니다.
@@ -182,6 +196,7 @@ const HELD_CELL = 12;        // ui/held_items.png 한 칸 (점)
 const REROLLS = 1;           // 보상 화면마다 다시 뽑기 횟수
 // 다음 웨이브 상성 표시: 이 포켓몬 기술의 평균 상성이 이 값 이상이면 ▲, 이하이면 ▼ (보스는 3마리 몫으로 셈)
 const PREVIEW_GOOD = 1.3, PREVIEW_BAD = 0.8, PREVIEW_BOSS_WEIGHT = 3;
+const PORTAL = { steps: 12, ms: 105 }; // 기지 포탈의 소용돌이: 장면 수와 장면마다 시간
 const ROAD_DEPTH = 0.2;      // 길이 풀밭보다 내려가 보이는 깊이 (칸). 흙벽이 이만큼 보이고 적도 이만큼 아래에 그립니다.
 
 let game = null;
@@ -255,16 +270,21 @@ function contentBox(image, fw, fh) {
             }
         }
         if (right < 0) return null;
-        let sum = 0, count = 0;
-        for (let f = 0; f < fTop.length; f++) if (fBottom[f] >= 0) { sum += fBottom[f] - fTop[f] + 1; count++; }
-        return { cx: (left + right + 1) / 2, cy: (top + bottom + 1) / 2, h: sum / count };
+        let sum = 0, count = 0, tops = 0;
+        for (let f = 0; f < fTop.length; f++) if (fBottom[f] >= 0) { sum += fBottom[f] - fTop[f] + 1; tops += fTop[f]; count++; }
+        // head: 머리 끝 높이의 평균 (통통 튀는 포켓몬은 가장 높이 뛴 장면으로 재면 체력 막대가 머리에서 멀리 뜸)
+        return { cx: (left + right + 1) / 2, cy: (top + bottom + 1) / 2, top, bottom: bottom + 1, h: sum / count, head: tops / count };
     } catch {
         return null; // 읽을 수 없으면 예전처럼 틀 높이 기준
     }
 }
 
-// 실제 그림 높이가 drawSprite height의 이 비율이 되게 합니다. (틀 기준일 때 보통 포켓몬과 비슷한 크기)
-const SPRITE_CONTENT = 0.65;
+// 포켓몬 그림의 크기: 보통 포켓몬(키 24점)의 키가 자리 높이(drawSprite height)의 0.65배가 되는 점 크기로 모두 똑같이 그립니다.
+// 그래서 작은 포켓몬은 작게, 진화한 포켓몬은 크게 보입니다. 키가 자리 높이의 1.07배를 넘는 포켓몬만 더 작은 점으로 그립니다.
+const SPRITE_CONTENT = 0.65, SPRITE_TALL = 24, SPRITE_LIMIT = 1.07;
+
+// 배율을 가까운 정수로 (한 점이 화면 픽셀 몇 개에 딱 떨어져야 점 크기가 고릅니다). 비율로 더 가까운 쪽을 고릅니다: 1.4배 → 1, 1.5배 → 2
+const wholeScale = (v) => { const n = Math.max(1, Math.floor(v)); return v * v >= n * (n + 1) ? n + 1 : n; };
 
 function frameAt(sprite, ms) {
     let t = ms % sprite.total;
@@ -288,6 +308,9 @@ function hash(x, y, salt) {
 
 const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 
+// 누른 키 이름. 한글 입력 상태에서는 글자가 "ㅇ"처럼 와서, 영문이 아니면 자판 자리로 봅니다. (P)
+const keyOf = (e) => /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(e.key) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+
 class Game {
     constructor(canvas, setup, dotnet) {
         this.canvas = canvas;
@@ -300,7 +323,7 @@ class Game {
         this.finished = false;
         this.raf = 0;
         this.listeners = [];
-        this.route = PATHS[Math.floor(Math.random() * PATHS.length)]; // 이번 판의 길 (판마다 무작위, 갈래 목록 또는 { lanes, order })
+        this.route = PATHS[Math.floor(Math.random() * PATHS.length)]; // 이번 판의 길 (판마다 무작위, 갈래 목록 또는 { lanes, order, gates })
     }
 
     async load() {
@@ -315,6 +338,10 @@ class Game {
         this.enemySprites = await Promise.all(s.enemies.map(e => sprite(e.sprite)));
         this.bossSprites = await Promise.all(s.bosses.map(e => sprite(e.sprite)));
         this.heldImage = await loadImage("ui/held_items.png");
+        this.tiles = await import(`./field-dots.js${new URL(import.meta.url).search}`); // 맵 그림 (이 파일과 같은 버전 꼬리 ?v=)
+        const looks = Object.keys(this.tiles.LOOKS);
+        this.look = looks[Math.floor(Math.random() * looks.length)];                    // 이번 판의 배경 (길과 따로 무작위)
+        this.mark = this.tiles.LOOKS[this.look].mark ?? "#ffffff";                      // 칸 표시 색
         await this.loadEffects();
     }
 
@@ -384,14 +411,19 @@ class Game {
         this.listen(this.canvas, "pointerdown", (e) => this.onPointerDown(e));
         this.listen(this.canvas, "pointermove", (e) => this.onPointerMove(e));
         this.listen(this.canvas, "pointerup", (e) => this.onPointerUp(e));
-        this.listen(this.canvas, "pointercancel", () => { this.drag = null; });
+        this.listen(this.canvas, "pointercancel", (e) => { if (this.drag?.id === e.pointerId) this.drag = null; });
         this.listen(this.canvas, "pointerleave", () => { if (!this.drag) this.hover = null; });
         this.listen(this.canvas, "contextmenu", (e) => e.preventDefault());
+        // 배속·일시정지 버튼을 마우스로 눌러도 초점이 남지 않게 합니다. (남으면 스페이스가 그 버튼을 또 누름)
+        this.listen(this.canvas.parentElement, "mousedown", (e) => { if (e.target.closest(".defense-controls")) e.preventDefault(); });
         this.listen(window, "keydown", (e) => {
-            if (e.key === "Escape" || e.key.toLowerCase() === "p") this.setPaused(!this.paused, true);
-            else if (e.key === " " || e.key === "Enter") { if (this.startWave()) this.notifyPhase(); }
+            const key = keyOf(e);
+            if (key === "escape" || key === "p") this.setPaused(!this.paused, true);
+            // 버튼에 초점이 있으면 그 버튼만 눌립니다. (계속하기를 Enter로 누를 때 웨이브까지 시작되지 않게)
+            else if ((key === " " || key === "enter") && !this.paused && !(e.target instanceof HTMLButtonElement)) { if (this.startWave()) this.notifyPhase(); }
         });
 
+        if (this.route.gates) this.showBanner(this.texts.gate || "", 3);
         this.notifyPhase();
         this.running = true;
         this.last = performance.now();
@@ -463,6 +495,11 @@ class Game {
         this.tile = Math.max(8, Math.floor(Math.min(this.viewW / this.cols, areaH / this.rows)));
         this.mapX = Math.round((this.viewW - this.tile * this.cols) / 2);
         this.mapY = Math.round(TOP_BAR + (areaH - this.tile * this.rows) / 2);
+        // 도트 한 점의 크기 (CSS 픽셀). 화면의 물리 픽셀 몇 개에 딱 맞춥니다. (점 크기가 들쭉날쭉하지 않게)
+        this.dot = Math.max(1, Math.round(this.tile * this.dpr / FX_DOTS)) / this.dpr;
+        // 맵 위 포켓몬의 한 점 (물리 픽셀). 보통 화면에서는 맵과 같은 점, 점이 촘촘한 휴대폰에서는 잘 보이게 칸에 맞춘 점입니다.
+        this.monDot = this.dpr < 2 ? Math.round(this.dot * this.dpr) : this.fitDot(this.tile * 1.5);
+        this.arts = new Map(); // 모아 둔 도트 그림 (dotArt). 점 크기가 바뀌면 새로 만듭니다.
     }
 
     buildMap() {
@@ -588,6 +625,7 @@ class Game {
                 this.towers = this.towers.filter(o => !rest.includes(o));
                 if (rest.includes(this.selected)) this.selected = null;
                 keep.level = Math.max(...same.slice(0, s.mergeCount).map(o => o.level));
+                keep.dealt += rest.reduce((sum, o) => sum + o.dealt, 0); // 순위표에 올릴 포켓몬을 고를 때 씀
                 // 공격 대상은 합친 포켓몬들이 많이 고른 것으로 (같으면 남은 포켓몬의 것)
                 const votes = (aim) => same.slice(0, s.mergeCount).filter(o => o.aim === aim).length;
                 keep.aim = AIMS.reduce((best, aim) => votes(aim) > votes(best) ? aim : best, keep.aim);
@@ -820,7 +858,7 @@ class Game {
 
     // 누르기: 배치 시간이면 누른 포켓몬을 끌 준비를 합니다. (조금 움직이면 끌기, 그대로 떼면 누르기)
     onPointerDown(e) {
-        if (this.paused || this.phase === "over") return;
+        if (this.paused || this.phase === "over" || (this.drag && !e.isPrimary)) return; // 끄는 동안 다른 손가락은 무시
         const [px, py] = this.pointerXY(e);
         const aim = this.aimButton; // 설명 상자의 공격 대상 단추
         if (aim && px >= aim.x && px <= aim.x + aim.w && py >= aim.y && py <= aim.y + aim.h) {
@@ -829,7 +867,7 @@ class Game {
         }
         const tower = this.phase === "build" ? this.towerUnder(px, py) : null;
         if (tower) {
-            this.drag = { tower, x0: px, y0: py, moved: false };
+            this.drag = { id: e.pointerId, tower, x0: px, y0: py, moved: false };
             this.canvas.setPointerCapture?.(e.pointerId);
             return;
         }
@@ -838,6 +876,7 @@ class Game {
 
     // 움직이기: 끌고 있는 포켓몬이 손가락을 따라오고, 마우스를 올린 칸에 사거리를 미리 보여 줍니다.
     onPointerMove(e) {
+        if (this.drag && this.drag.id !== e.pointerId) return;
         const [px, py] = this.pointerXY(e);
         this.hover = { x: px, y: py, slot: this.slotUnder(px, py) };
         const d = this.drag;
@@ -850,7 +889,7 @@ class Game {
     // 떼기: 끌었으면 그 자리에 놓고(대기석 위면 되돌림), 안 끌었으면 누르기로 처리합니다.
     onPointerUp(e) {
         const d = this.drag;
-        if (!d) return;
+        if (d?.id !== e.pointerId) return;
         this.drag = null;
         const [px, py] = this.pointerXY(e);
         if (!d.moved) {
@@ -1003,15 +1042,23 @@ class Game {
         const def = entry.boss ? this.setup.bosses[entry.index] : this.setup.enemies[entry.index];
         const sprite = entry.boss ? this.bossSprites[entry.index] : this.enemySprites[entry.index];
         const hp = def.hp * this.waveHp(n, entry.boss);
-        // 갈래가 여럿이면 번갈아 나옵니다. (보스도 차례대로)
         this.spawnCount = (this.spawnCount ?? -1) + 1;
-        const lane = this.laneOrder[this.spawnCount % this.laneOrder.length];
+        const lane = this.nextLane(entry.boss);
         const p = this.pointAt(START_D, lane);
         this.enemies.push({
             def, sprite, boss: entry.boss, hp, maxHp: hp, speed: def.speed * this.waveSpeed(n), d: START_D, lane, x: p.x, y: p.y,
             row: rowFor(p.dx, p.dy), animMs: Math.random() * 1000, slowUntil: 0, hitFlash: 0,
         });
     }
+
+    // 이번에 나올 적이 걸을 갈래. 보통은 갈래마다 번갈아 나오고, 지름길이 있는 맵의 보스는 늘 먼 길로 갑니다.
+    nextLane(boss) {
+        if (this.route.gates) return this.gate();
+        return this.laneOrder[boss && this.route.order ? 0 : this.spawnCount % this.laneOrder.length];
+    }
+
+    // 입구가 번갈아 열리는 맵(gates)에서 이번 웨이브에 열리는 입구 (준비 시간에는 다음 웨이브의 입구)
+    gate() { return this.wave % this.lanes.length; }
 
     waveCleared() {
         this.wave++;
@@ -1063,12 +1110,23 @@ class Game {
         this.dotnet.invokeMethodAsync("OnReward", JSON.stringify(this.options), this.rerolls);
     }
 
+    // 순위표에 올릴 포켓몬: 데미지를 많이 준 순서, 같은 종은 한 번만
+    bestTeam() {
+        const team = [...this.towers].sort((a, b) => b.dealt - a.dealt).map(t => {
+            const line = this.setup.lines[t.line];
+            return { id: line.stages[t.stage].speciesId, form: t.isMega ? line.megas[t.mega].form : "" };
+        });
+        return team.filter((t, i) => team.findIndex(o => o.id === t.id) === i).slice(0, TEAM_SIZE);
+    }
+
     finish(cleared) {
         if (this.finished) return;
         this.finished = true;
         this.phase = "over";
         this.sound(cleared ? [[523, 90], [659, 90], [784, 90], [1047, 260]] : [[330, 140], [262, 140], [196, 300]]);
+        const team = this.bestTeam();
         this.dotnet.invokeMethodAsync("OnGameOver", JSON.stringify({
+            team: team.map(t => t.id), form: team[0]?.form ?? "",
             wave: this.wave, kills: this.kills, cleared: cleared || this.cleared, baseHp: Math.max(0, this.baseHp), baseMax: this.baseMax, items: Object.keys(this.held),
         }));
     }
@@ -1085,9 +1143,9 @@ class Game {
         if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
         for (const t of this.towers) t.animMs += dt * 1000;
 
-        // 준비 시간: 다 되면 웨이브를 저절로 시작하고 C# 버튼도 바꿉니다.
+        // 준비 시간: 다 되면 웨이브를 저절로 시작하고 C# 버튼도 바꿉니다. 배속이어도 놓는 시간은 그대로 흐릅니다.
         if (this.phase === "build" && this.towers.some(t => t.slot >= 0)) {
-            this.buildLeft -= dt;
+            this.buildLeft -= dt / this.speed; // 배속만큼 여러 번 불리므로 나눔
             if (this.buildLeft <= 0 && this.startWave()) this.notifyPhase();
         }
 
@@ -1406,10 +1464,9 @@ class Game {
         const ctx = this.ctx, T = this.tile;
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = "#5fa548";
-        ctx.fillRect(0, 0, this.viewW, this.viewH);
 
         this.drawGround();
+        this.drawStart();
         this.drawPortal();
         this.drawSlots();
         this.dotLayer(this.ground, (layer, dots) => { this.stampZones(layer, dots); this.stampFx(layer, dots, true); });
@@ -1429,7 +1486,7 @@ class Game {
         if (this.banner) this.drawBanner();
     }
 
-    // 바닥(풀밭·길·기지)은 움직이지 않으므로 한 번 그려 두고 매 프레임 그대로 붙입니다. (화면 크기가 바뀌면 다시 그림)
+    // 바닥(배경과 길)은 움직이지 않고 화면을 다 덮으므로 한 번 그려 두고 매 프레임 그대로 붙입니다. (화면 크기가 바뀌면 다시 그림)
     drawGround() {
         const key = `${this.canvas.width}x${this.canvas.height}|${this.tile}|${this.mapX},${this.mapY}|${this.portrait}`;
         if (this.groundKey !== key) {
@@ -1440,23 +1497,6 @@ class Game {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(this.groundCache, 0, 0);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    }
-
-    // 경로 선을 그립니다. (dx, dy만큼 옮겨서: 입체감을 낼 때 길 바닥을 아래로 내려 그리는 데 씀)
-    // 길은 출발점 몬스터볼(START_D)에서 시작합니다. (맵 밖으로 이어진 첫 칸은 그리지 않음)
-    // 갈래가 여럿이면 한 경로에 모두 담아 같은 층을 한꺼번에 칠합니다. (갈래끼리 벽·바닥이 덮어쓰지 않게)
-    tracePath(ctx, dx, dy) {
-        ctx.beginPath();
-        this.lanes.forEach((lane, i) => {
-            const s = this.pointAt(START_D, i);
-            const [sx, sy] = this.toScreen(s.x, s.y);
-            ctx.moveTo(sx + dx, sy + dy);
-            for (const seg of lane.segments) {
-                if (seg.from + seg.length <= START_D) continue;
-                const [x, y] = this.toScreen(seg.b.x, seg.b.y);
-                ctx.lineTo(x + dx, y + dy);
-            }
-        });
     }
 
     // 입구(몬스터볼)·출구(포탈) 자리: 갈래끼리 같은 곳은 하나로
@@ -1470,105 +1510,65 @@ class Game {
     }
 
     renderGround() {
-        const T = this.tile;
+        const T = this.tile, dot = this.dot;
+        const lanes = this.lanes.map((lane, i) => [this.pointAt(START_D, i), ...lane.segments.filter(s => s.from + s.length > START_D).map(s => s.b)]);
+        // 바닥의 자갈 (같은 자리에 늘 같은 모양). 앞 갈래와 같이 쓰는 칸에는 또 뿌리지 않음
+        const stones = [], stoneCells = new Set();
+        for (let l = 0, i = 0; l < this.lanes.length; l++) {
+            const laneCells = new Set();
+            for (let d = START_D; d < this.lanes[l].length; d += 0.3, i++) {
+                const p = this.pointAt(d, l), cell = `${Math.floor(p.x)},${Math.floor(p.y)}`;
+                if (stoneCells.has(cell) || hash(i, 9, 5) > 0.55) continue;
+                laneCells.add(cell);
+                const len = Math.hypot(p.dx, p.dy) || 1, side = (hash(i, 1, 11) - 0.5) * 0.6;
+                stones.push({ x: p.x - p.dy / len * side, y: p.y + p.dx / len * side, k: hash(i, 2, 13) });
+            }
+            for (const cell of laneCells) stoneCells.add(cell);
+        }
+        const board = this.tiles.toCanvas(this.tiles.ground({
+            look: this.look, w: Math.ceil(this.viewW / dot), h: Math.ceil(this.viewH / dot), tile: T / dot, x0: this.mapX / dot, y0: this.mapY / dot,
+            cols: this.cols, rows: this.rows, lanes, isRoad: (x, y) => this.pathCells.has(`${x},${y}`), depth: ROAD_DEPTH, stones,
+        }));
         const canvas = document.createElement("canvas");
         canvas.width = this.canvas.width;
         canvas.height = this.canvas.height;
-        const ctx = canvas.getContext("2d");
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.fillStyle = "#5fa548";
-        ctx.fillRect(0, 0, this.viewW, this.viewH);
-
-        // 풀밭 체크무늬와 작은 꽃
-        for (let y = 0; y < this.rows; y++) {
-            for (let x = 0; x < this.cols; x++) {
-                const [sx, sy] = this.toScreen(x, y);
-                ctx.fillStyle = (x + y) % 2 === 0 ? "#7fc65e" : "#78bf57";
-                ctx.fillRect(sx, sy, T, T);
-                if (hash(x, y, 3) < 0.18 && !this.pathCells.has(`${x},${y}`)) {
-                    ctx.fillStyle = hash(x, y, 5) < 0.5 ? "#f6e27a" : "#f4a6c0";
-                    ctx.fillRect(sx + T * hash(x, y, 7) * 0.7 + T * 0.1, sy + T * hash(x, y, 9) * 0.7 + T * 0.1, Math.max(2, T * 0.08), Math.max(2, T * 0.08));
-                }
-            }
-        }
-
-        // 길: 풀밭보다 움푹 들어간 흙길처럼 그립니다.
-        // 위에서 비스듬히 내려다본다고 치고, 길 위쪽 가장자리에는 흙벽(옆면)이 보이고 바닥은 그만큼 아래로 내려가 보입니다.
-        const W = T * 0.86, D = T * ROAD_DEPTH;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        // 풀밭 가장자리 (길 테두리의 진한 풀)
-        ctx.strokeStyle = "#4f8f3a";
-        ctx.lineWidth = W + T * 0.1;
-        this.tracePath(ctx, 0, 0);
-        ctx.stroke();
-
-        // 길 모양 안에만 칠하도록 따로 그린 뒤 붙입니다. (source-atop: 이미 칠한 길 모양 안에만 그려짐)
-        const road = document.createElement("canvas");
-        road.width = canvas.width;
-        road.height = canvas.height;
-        const r = road.getContext("2d");
-        r.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        r.lineCap = "round";
-        r.lineJoin = "round";
-        r.lineWidth = W;
-        r.strokeStyle = "#8b6a3f";              // 흙벽 (옆면)
-        this.tracePath(r, 0, 0);
-        r.stroke();
-        r.globalCompositeOperation = "source-atop";
-        r.strokeStyle = "#a9824f";              // 흙벽 아래쪽 (조금 밝게, 층이 보이도록)
-        this.tracePath(r, 0, D * 0.5);
-        r.stroke();
-        r.strokeStyle = "#c9a26a";              // 벽 바로 아래 그늘
-        this.tracePath(r, 0, D);
-        r.stroke();
-        r.strokeStyle = "#e3c38b";              // 길 바닥
-        this.tracePath(r, 0, D * 1.6);
-        r.stroke();
-        // 바닥의 작은 돌과 바퀴 자국 (같은 자리에 늘 같은 모양)
-        const stoneCells = new Set();
-        for (let l = 0, i = 0; l < this.lanes.length; l++) {
-          const laneCells = new Set();
-          for (let d = START_D; d < this.lanes[l].length; d += 0.3, i++) {
-            const p = this.pointAt(d, l);
-            // 앞 갈래와 같이 쓰는 칸에는 돌을 또 뿌리지 않음
-            const cell = `${Math.floor(p.x)},${Math.floor(p.y)}`;
-            if (stoneCells.has(cell)) continue;
-            laneCells.add(cell);
-            const len = Math.hypot(p.dx, p.dy) || 1, nx = -p.dy / len, ny = p.dx / len;
-            const side = (hash(i, 1, 11) - 0.5) * 0.6;
-            const [x, y] = this.toScreen(p.x + nx * side, p.y + ny * side);
-            const size = T * (0.03 + hash(i, 2, 13) * 0.04);
-            r.fillStyle = hash(i, 3, 17) < 0.5 ? "#c7a571" : "#f1dcae";
-            r.beginPath();
-            r.ellipse(x, y + D * 1.3, size * 1.4, size, 0, 0, Math.PI * 2);
-            r.fill();
-          }
-          for (const cell of laneCells) stoneCells.add(cell);
-        }
-        r.globalCompositeOperation = "source-over";
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(road, 0, 0);
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-
-        // 출발점 (적이 나오는 곳): 맵에 들어오는 첫 칸의 몬스터볼. 도착점(기지)은 drawPortal 이 매 프레임 그립니다.
-        for (const start of this.laneEnds("start")) {
-        const [bx, by0] = this.toScreen(start.x, start.y);
-        const by = by0 - T * 0.05;
-        const rad = T * 0.42;
-        ctx.fillStyle = "rgb(0 0 0 / 25%)";
-        ctx.beginPath(); ctx.ellipse(bx, by + rad * 0.95, rad * 0.9, rad * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#e53935";
-        ctx.beginPath(); ctx.arc(bx, by, rad, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = "#fafafa";
-        ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI); ctx.fill();
-        ctx.strokeStyle = "#2b2b2b";
-        ctx.lineWidth = Math.max(2, T * 0.07);
-        ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI * 2); ctx.moveTo(bx - rad, by); ctx.lineTo(bx + rad, by); ctx.stroke();
-        ctx.fillStyle = "#fafafa";
-        ctx.beginPath(); ctx.arc(bx, by, rad * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
+        const ctx = canvas.getContext("2d"), size = Math.round(dot * this.dpr);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(board, 0, 0, board.width * size, board.height * size);
         return canvas;
+    }
+
+    // 도트 그림 하나를 점 격자에 맞춰 그립니다. 같은 그림은 한 번만 만들어 모아 둡니다. (cx, cy: 그림 가운데, CSS 픽셀)
+    dotArt(key, make, cx, cy) {
+        let art = this.arts.get(key);
+        if (!art) this.arts.set(key, art = this.tiles.toCanvas(make(this.tiles)));
+        const dot = this.dot, x = Math.round(cx / dot) - (art.width >> 1), y = Math.round(cy / dot) - (art.height >> 1);
+        this.ctx.drawImage(art, x * dot, y * dot, art.width * dot, art.height * dot);
+    }
+
+    // 칸 단위 길이를 점 수로
+    inDots(tiles) { return Math.max(1, Math.round(tiles * this.tile / this.dot)); }
+
+    // 출발점 (적이 나오는 곳): 맵에 들어오는 첫 칸의 몬스터볼
+    // 입구가 번갈아 열리는 맵에서는 닫힌 입구의 볼이 회색이고, 준비 시간에 다음 입구 앞 길에 화살표가 흐릅니다.
+    drawStart() {
+        const T = this.tile, r = this.inDots(0.42), open = this.route.gates ? this.pointAt(START_D, this.gate()) : null;
+        if (open && this.phase === "build") this.drawArrows(this.gate());
+        for (const start of this.laneEnds("start")) {
+            const [x, y] = this.toScreen(start.x, start.y), shut = !!open && (start.x !== open.x || start.y !== open.y);
+            this.drawShadow(x, y + T * 0.35, T * 0.38);
+            this.dotArt(`ball|${shut}`, (t) => t.ball(r, shut), x, y - T * 0.05);
+        }
+    }
+
+    drawArrows(lane) {
+        const r = this.inDots(0.2), lit = Math.floor(performance.now() / 260) % 3;
+        for (let i = 0; i < 3; i++) {
+            const p = this.pointAt(START_D + 1 + i * 0.6, lane), dx = Math.sign(p.dx), dy = Math.sign(p.dy);
+            this.ctx.globalAlpha = i === lit ? 1 : 0.55;
+            this.dotArt(`arrow|${dx},${dy}`, (t) => t.arrow(r, dx, dy), ...this.toScreen(p.x, p.y + 0.06));
+        }
+        this.ctx.globalAlpha = 1;
     }
 
     // 도착점(기지): 빙글빙글 도는 보라색 포탈. 적이 여기에 닿으면 기지 체력이 깎입니다.
@@ -1577,150 +1577,118 @@ class Game {
     }
 
     drawPortalAt(end) {
-        const ctx = this.ctx, T = this.tile;
-        const [x, y] = this.toScreen(end.x, end.y);
-        const rx = T * 0.46, ry = T * 0.3;
-        const spin = performance.now() / 600;
-        ctx.save();
-        ctx.fillStyle = "rgb(0 0 0 / 25%)";
-        ctx.beginPath(); ctx.ellipse(x, y + ry * 0.5, rx * 1.05, ry * 0.9, 0, 0, Math.PI * 2); ctx.fill();
-        const g = ctx.createRadialGradient(x, y, 0, x, y, rx);
-        g.addColorStop(0, "#1a0b2e");
-        g.addColorStop(0.55, "#5b2a9e");
-        g.addColorStop(1, "#b388ff");
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-        // 소용돌이 줄무늬 3개
-        ctx.translate(x, y);
-        ctx.scale(1, ry / rx);
-        ctx.lineCap = "round";
-        for (let i = 0; i < 3; i++) {
-            const a = spin + i * Math.PI * 2 / 3;
-            ctx.strokeStyle = i === 0 ? "rgb(255 255 255 / 70%)" : "rgb(224 200 255 / 55%)";
-            ctx.lineWidth = Math.max(1.5, T * 0.05);
-            ctx.beginPath();
-            ctx.arc(0, 0, rx * (0.45 + i * 0.17), a, a + Math.PI * 0.9);
-            ctx.stroke();
-        }
-        ctx.strokeStyle = "#e1bee7";
-        ctx.lineWidth = Math.max(2, T * 0.06);
-        ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
+        const T = this.tile, [x, y] = this.toScreen(end.x, end.y), rx = this.inDots(0.46), ry = this.inDots(0.3);
+        const step = Math.floor(performance.now() / PORTAL.ms) % PORTAL.steps;
+        this.drawShadow(x, y + T * 0.15, T * 0.48);
+        this.dotArt(`portal|${step}`, (t) => t.portal(rx, ry, step, PORTAL.steps), x, y);
     }
 
     drawSlots() {
         const ctx = this.ctx, T = this.tile;
         const placing = this.phase === "build" && this.selected;
-        // 놓을 포켓몬을 골랐으면 놓을 수 있는 빈 칸을 밝게 보여 줍니다.
+        // 놓을 포켓몬을 골랐으면 놓을 수 있는 빈 칸을 표시합니다.
         if (placing) {
-            const used = new Set(this.towers.filter(t => t.slot >= 0).map(t => t.slot));
-            ctx.fillStyle = "rgb(255 255 255 / 22%)";
-            this.slots.forEach((s, i) => {
-                if (used.has(i)) return;
-                const [x, y] = this.toScreen(s.x - 0.5, s.y - 0.5);
-                ctx.beginPath();
-                ctx.roundRect(x + T * 0.08, y + T * 0.08, T * 0.84, T * 0.84, T * 0.12);
-                ctx.fill();
-            });
+            const used = new Set(this.towers.filter(t => t.slot >= 0).map(t => t.slot)), n = this.inDots(0.84);
+            this.slots.forEach((s, i) => { if (!used.has(i)) this.dotArt("free", (t) => t.cell(n, [this.mark, 0.22]), ...this.toScreen(s.x, s.y)); });
         }
-        // 포켓몬을 놓은 칸에만 돌 받침대를 그립니다.
+        // 포켓몬을 놓은 칸에만 돌 받침대를 그립니다. 옆면(아래)이 보여 살짝 솟아 보입니다.
+        const r = this.inDots(0.4), side = this.inDots(0.14);
         for (const tower of this.towers) {
             if (tower.slot < 0) continue;
-            const s = this.slots[tower.slot];
-            const [x, y] = this.toScreen(s.x, s.y);
-            // 돌 받침대: 옆면(아래)을 먼저 그리고 윗면을 그 위에 그려 살짝 솟아 보이게 합니다.
-            const r = T * 0.4, h = T * 0.14, top = y - r - h * 0.5;
-            ctx.fillStyle = "rgb(0 0 0 / 18%)";
-            ctx.beginPath();
-            ctx.roundRect(x - r, top + h + T * 0.04, r * 2, r * 2, T * 0.12);
-            ctx.fill();
-            ctx.fillStyle = "#857c69";
-            ctx.beginPath();
-            ctx.roundRect(x - r, top + h, r * 2, r * 2, T * 0.12);
-            ctx.fill();
-            ctx.fillStyle = "#bdb49e";
-            ctx.strokeStyle = tower === this.selected ? "#fff" : "#a49a82";
-            ctx.lineWidth = tower === this.selected ? 2 : 1;
-            ctx.beginPath();
-            ctx.roundRect(x - r, top, r * 2, r * 2, T * 0.12);
-            ctx.fill();
-            ctx.stroke();
+            const s = this.slots[tower.slot], on = tower === this.selected;
+            this.dotArt(`stand|${on}`, (t) => t.stand(r, side, on), ...this.toScreen(s.x, s.y));
         }
         // 고른 포켓몬의 사거리: 배치 중이면 손가락·마우스가 있는 칸에 미리, 아니면 지금 있는 칸에 그립니다.
         const t = this.selected;
         if (!t) return;
         const aim = placing && this.hover?.slot >= 0 ? this.hover.slot : t.slot;
         if (aim < 0) return;
-        const s = this.slots[aim];
-        const [x, y] = this.toScreen(s.x, s.y);
-        const range = t.range * T;
-        ctx.fillStyle = t.weapon.color || "#ffffff";
-        ctx.globalAlpha = 0.16;
-        ctx.beginPath();
-        ctx.arc(x, y, range, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.9;
-        ctx.strokeStyle = "#fff";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        const [x, y] = this.toScreen(this.slots[aim].x, this.slots[aim].y), reach = this.inDots(t.range), color = t.weapon.color || "#ffffff";
+        this.dotArt(`range|${reach}|${color}`, (k) => k.range(reach, color, this.mark), x, y);
         // 놓을 칸 테두리 (이미 다른 포켓몬이 있으면 자리를 바꾼다는 뜻으로 노란색)
-        if (aim !== t.slot) {
-            const swap = this.towers.some(o => o.slot === aim);
-            ctx.strokeStyle = swap ? "#ffd84a" : "#fff";
-            ctx.beginPath();
-            ctx.roundRect(x - T * 0.46, y - T * 0.46, T * 0.92, T * 0.92, T * 0.12);
-            ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
+        if (aim !== t.slot) this.drawCellLine(x, y, this.towers.some(o => o.slot === aim) ? "#ffd84a" : this.mark);
     }
+
+    drawCellLine(x, y, color) { const n = this.inDots(0.92); this.dotArt(`line|${color}`, (t) => t.cell(n, null, [color, 0.95]), x, y); }
 
     // 끌고 있는 포켓몬: 손가락 위에 반투명하게 그립니다.
     drawDrag() {
         const d = this.drag;
         if (!d?.moved || !this.hover || !d.tower.sprite) return;
         this.ctx.globalAlpha = 0.75;
-        this.drawSprite(d.tower.sprite, this.hover.x, this.hover.y - this.tile * 0.3, 0, d.tower.animMs, this.tile * 1.5);
+        this.drawSprite(d.tower.sprite, this.hover.x, this.hover.y - this.tile * 0.3, 0, d.tower.animMs, this.tile * 1.5, this.monDot);
         this.ctx.globalAlpha = 1;
     }
 
-    drawSprite(sprite, x, y, row, ms, height) {
-        // 그림 크기는 칸 크기에 맞춥니다. (포켓몬마다 그림 틀 크기가 달라서 높이 기준)
-        // 실제 그려진 부분(contentBox)의 가운데를 (x, y - height*0.12)에 맞춥니다. (틀 기준일 때 틀 가운데 자리)
-        const frame = frameAt(sprite, ms);
+    // 높이가 height인 자리에 보통 포켓몬을 맞춘 점 크기 (물리 픽셀, 정수)
+    fitDot(height) { return wholeScale(height * SPRITE_CONTENT / SPRITE_TALL * this.dpr); }
+
+    // 배율. dot: 한 점의 크기(물리 픽셀, 정수). 자리(height)를 크게 넘는 포켓몬만 더 작은 점으로 그립니다. 0이면 그 포켓몬을 자리에 맞춥니다. (보스)
+    // 그림 틀에 여백이 달라서 실제 그려진 높이(contentBox)로 잽니다.
+    spriteScale(sprite, height, dot) {
+        const tall = sprite.box ? Math.max(12, sprite.box.h) : Math.max(24, sprite.fh) * SPRITE_CONTENT;
+        return (dot ? Math.max(1, Math.min(dot, Math.floor(height * SPRITE_LIMIT * this.dpr / tall))) : wholeScale(height * SPRITE_CONTENT * this.dpr / tall)) / this.dpr;
+    }
+
+    // 실제 그려진 부분의 가운데를 (x, y - height*0.12)에 맞춥니다. feet면 대신 발끝을 바닥에 맞춥니다. 머리 끝의 y를 돌려줍니다.
+    drawSprite(sprite, x, y, row, ms, height, dot, feet = false) {
+        const frame = frameAt(sprite, ms), dpr = this.dpr;
         const r = sprite.rows > row ? row : 0;
-        const box = sprite.box;
-        const scale = box ? height * SPRITE_CONTENT / Math.max(12, box.h) : height / Math.max(24, sprite.fh);
-        const w = sprite.fw * scale, h = sprite.fh * scale;
-        const left = box ? x - box.cx * scale : x - w / 2;
-        const top = box ? y - height * 0.12 - box.cy * scale : y - h * 0.62;
-        this.ctx.drawImage(sprite.image, frame * sprite.fw, r * sprite.fh, sprite.fw, sprite.fh, Math.round(left), Math.round(top), Math.round(w), Math.round(h));
+        const box = sprite.box, scale = this.spriteScale(sprite, height, dot);
+        const left = x - (box ? box.cx : sprite.fw / 2) * scale;
+        const top = !box ? y - sprite.fh * scale * 0.62 : feet ? y + height * (SPRITE_CONTENT / 2 - 0.12) - box.bottom * scale : y - height * 0.12 - box.cy * scale;
+        this.ctx.drawImage(sprite.image, frame * sprite.fw, r * sprite.fh, sprite.fw, sprite.fh, Math.round(left * dpr) / dpr, Math.round(top * dpr) / dpr, sprite.fw * scale, sprite.fh * scale);
+        return top + (box ? box.head * scale : 0);
+    }
+
+    // 대기석 카드의 포켓몬. 카드보다 조금 큰 포켓몬은 점이 작아지지 않게 머리를 맞추고, 카드 밖으로 나간 발치를 잘라 냅니다.
+    drawOnCard(sprite, c, ms) {
+        const ctx = this.ctx, height = c.size * 1.1, dot = this.fitDot(c.size * 0.95);
+        const over = Math.max(0, (sprite.box?.h ?? 0) * this.spriteScale(sprite, height, dot) - c.size + 4);
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(c.x + 1, c.y + 1, c.size, c.size - 2, 7);
+        ctx.clip();
+        this.drawSprite(sprite, c.x + c.size / 2, c.y + c.size / 2 + height * 0.12 + over / 2, 0, ms, height, dot);
+        ctx.restore();
+    }
+
+    // 작은 칸(왼쪽 위 x, y)에 첫 장면을 그립니다. 칸보다 큰 포켓몬은 점이 일그러지지 않게 줄이지 않고, 머리부터 보이게 잘라 냅니다.
+    drawInCell(sprite, x, y, w, h) {
+        const ctx = this.ctx, dpr = this.dpr, box = sprite.box ?? { cx: sprite.fw / 2, top: 0, bottom: sprite.fh };
+        const tall = box.bottom - box.top, scale = wholeScale(Math.min(1, h / tall) * dpr) / dpr, room = Math.max(2, (h - tall * scale) / 2);
+        const snap = (v) => Math.round(v * dpr) / dpr;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        ctx.drawImage(sprite.image, 0, 0, sprite.fw, sprite.fh, snap(x + w / 2 - box.cx * scale), snap(y + room - box.top * scale), sprite.fw * scale, sprite.fh * scale);
+        ctx.restore();
     }
 
     drawShadow(x, y, w) {
-        const ctx = this.ctx;
-        ctx.fillStyle = "rgb(0 0 0 / 22%)";
-        ctx.beginPath();
-        ctx.ellipse(x, y, w, w * 0.4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const rx = Math.max(2, Math.round(w / this.dot)), ry = Math.max(1, Math.round(rx * 0.4));
+        this.dotArt(`shadow|${rx}`, (t) => t.oval(rx, ry), x, y);
+    }
+
+    // 체력 막대: 점 격자에 맞춘 네모 (x: 가운데, y: 위)
+    drawBar(x, y, width, height, ratio, color) {
+        const ctx = this.ctx, dot = this.dot, snap = (v) => Math.round(v / dot) * dot;
+        const w = snap(width), h = Math.max(dot, snap(height)), left = snap(x - w / 2), top = snap(y);
+        ctx.fillStyle = "rgb(0 0 0 / 60%)";
+        ctx.fillRect(left - dot, top - dot, w + dot * 2, h + dot * 2);
+        ctx.fillStyle = color;
+        ctx.fillRect(left, top, Math.max(dot, snap(w * ratio)), h);
     }
 
     drawTower(t) {
         const ctx = this.ctx, T = this.tile, s = this.slots[t.slot];
         const [x, y] = this.toScreen(s.x, s.y);
-        ctx.strokeStyle = t.weapon.color;
-        ctx.lineWidth = Math.max(2, T * 0.08);
-        ctx.beginPath();
-        ctx.ellipse(x, y + T * 0.22, T * 0.36, T * 0.15, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        if (t === this.selected) this.drawCellLine(x, y, this.mark);
+        const rx = this.inDots(0.4), ry = this.inDots(0.19), color = t.weapon.color;
+        this.dotArt(`ring|${color}`, (k) => k.ring(rx, ry, 2, color), x, y + T * 0.22);
         this.drawShadow(x, y + T * 0.22, T * 0.28);
-        if (t.sprite) this.drawSprite(t.sprite, x, y, t.row, t.animMs, T * 1.5 * (t.isMega ? MEGA_SIZE : 1));
-        if (t === this.selected) {
-            ctx.strokeStyle = "#fff";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x - T * 0.45, y - T * 0.45, T * 0.9, T * 0.9);
-        }
+        if (t.sprite) this.drawSprite(t.sprite, x, y, t.row, t.animMs, T * 1.5 * (t.isMega ? MEGA_SIZE : 1), this.monDot, true);
         this.drawLevel(x + T * 0.3, y + T * 0.38, t.level, t.stars);
         this.drawMatchup(x - T * 0.34, y - T * 0.5, t.line, Math.max(10, T * 0.3));
     }
@@ -1765,38 +1733,36 @@ class Game {
         const height = T * (e.boss ? BOSS_SIZE : 1.25);
         this.drawShadow(x, y + T * 0.18, T * (e.boss ? 0.65 : 0.26));
         const now = this.time;
+        let head = y - height * 0.45; // 머리 끝 (체력 막대와 상태 그림 자리)
+        if (e.slowUntil > now) { // 느려짐: 발밑의 하늘색 고리
+            const rx = this.inDots(e.boss ? 0.7 : 0.36), ry = this.inDots(e.boss ? 0.3 : 0.17);
+            this.dotArt(`slow|${rx}`, (t) => t.ring(rx, ry, 2, "#9ad4ff"), x, y + T * 0.18);
+        }
         if (e.sprite) {
             // 얼음: 푸르게, 독: 보랏빛 (맞은 순간 번쩍임이 우선)
             if (e.hitFlash > 0) ctx.filter = "brightness(1.8)";
             else if (e.freezeUntil > now) ctx.filter = "grayscale(0.6) sepia(1) hue-rotate(160deg) saturate(2.5) brightness(1.15)";
             else if (e.poison?.until > now) ctx.filter = "grayscale(1) sepia(1) hue-rotate(225deg) saturate(4) brightness(0.85)";
             else if (e.burn?.until > now) ctx.filter = "sepia(0.7) saturate(3) hue-rotate(-25deg) brightness(1.05)"; // 화상: 붉게
-            this.drawSprite(e.sprite, x, y, e.row, e.animMs, height);
+            head = this.drawSprite(e.sprite, x, y, e.row, e.animMs, height, e.boss ? 0 : this.monDot, true);
             ctx.filter = "none";
         } else {
             ctx.fillStyle = "#7a5";
             ctx.beginPath(); ctx.arc(x, y, T * 0.3, 0, Math.PI * 2); ctx.fill();
         }
-        if (e.slowUntil > this.time) {
-            ctx.fillStyle = "rgb(140 200 255 / 35%)";
-            ctx.beginPath(); ctx.arc(x, y, T * 0.32, 0, Math.PI * 2); ctx.fill();
-        }
+        e.head = head;
         // 체력 막대 (맞았을 때만)
         if (e.hp < e.maxHp) {
-            const w = T * (e.boss ? 1.6 : 0.7), h = Math.max(3, T * (e.boss ? 0.12 : 0.08));
-            const bx = x - w / 2, by = y - height * 0.62 - h - 2;
-            ctx.fillStyle = "rgb(0 0 0 / 55%)";
-            ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
-            ctx.fillStyle = e.hp / e.maxHp > 0.5 ? "#5bd45b" : e.hp / e.maxHp > 0.2 ? "#ffc83d" : "#ff5a4a";
-            ctx.fillRect(bx, by, w * Math.max(0, e.hp / e.maxHp), h);
+            const ratio = Math.max(0, e.hp / e.maxHp), h = Math.max(3, T * (e.boss ? 0.12 : 0.08));
+            this.drawBar(x, head - h - 3, T * (e.boss ? 1.6 : 0.7), h, ratio, ratio > 0.5 ? "#5bd45b" : ratio > 0.2 ? "#ffc83d" : "#ff5a4a");
         }
     }
 
-    // 도트 효과를 점판에 찍고 화면에 옮깁니다. 한 점은 화면의 물리 픽셀 몇 개에 딱 맞춥니다. (점 크기가 들쭉날쭉하지 않게)
+    // 도트 효과를 점판에 찍고 화면에 옮깁니다. 점 크기(this.dot)는 resize에서 정합니다.
     // draw(layer, dots): dots(칸 좌표 x, y)는 점판 좌표
     dotLayer(layer, draw) {
         if (!layer) return;
-        const dot = this.dot = Math.max(1, Math.round(this.tile * this.dpr / FX_DOTS)) / this.dpr;
+        const dot = this.dot;
         layer.begin(0, 0, this.viewW / dot, this.viewH / dot);
         draw(layer, (x, y) => this.toScreen(x, y).map(v => v / dot));
         this.ctx.save();
@@ -1834,8 +1800,7 @@ class Game {
         for (const e of this.enemies) {
             const mark = e.sleepUntil > now ? AILMENT_MARK.sleep : e.paraUntil > now ? AILMENT_MARK.paralysis : e.burn?.until > now ? AILMENT_MARK.burn : null;
             if (!mark) continue;
-            const [x, y] = dots(e.x, e.y + ROAD_DEPTH - (e.boss ? BOSS_SIZE : 1.25) * 0.62);
-            layer.play(mark, now / this.dots.FX[mark].s % 1, x, y - 12);
+            layer.play(mark, now / this.dots.FX[mark].s % 1, dots(e.x, e.y)[0], e.head / this.dot - 16); // 머리 끝(drawEnemy가 적어 둠) 위
         }
     }
 
@@ -1932,18 +1897,18 @@ class Game {
             const kinds = [...new Map(this.nextQueue.map(q => [`${q.boss}|${q.index}`, q])).values()].slice(0, 5);
             const label = this.texts.next || "Next";
             const lw = ctx.measureText(label).width;
-            const icon = 26; // 적 그림 칸 (그림 틀이 커서 높이를 넉넉히 줌)
+            const icon = 28; // 적 그림 칸
             const tail = `×${this.nextQueue.length}${this.nextQueue.some(q => q.boss) ? " 👑" : ""}`;
             const tw = ctx.measureText(tail).width;
-            const width = 12 + lw + 6 + kinds.length * (icon + 2) + 4 + tw + 10;
+            const width = 12 + lw + 6 + kinds.length * icon + 4 + tw + 10;
             chip(width, "rgb(20 24 40 / 72%)");
             ctx.fillStyle = "#ffd84a";
             ctx.fillText(label, x + 10, top + h / 2);
             let ix = x + 12 + lw + 6;
             for (const q of kinds) {
                 const sprite = q.boss ? this.bossSprites[q.index] : this.enemySprites[q.index];
-                if (sprite) this.drawSprite(sprite, ix + icon / 2, top + h / 2 + 4, 0, 0, icon * 1.5);
-                ix += icon + 2;
+                if (sprite) this.drawInCell(sprite, ix, top, icon, h);
+                ix += icon;
             }
             ctx.fillStyle = "#fff";
             ctx.fillText(tail, ix + 4, top + h / 2);
@@ -2010,7 +1975,7 @@ class Game {
             ctx.fill();
             ctx.stroke();
             if (c.wide) this.drawBenchText(c, t);
-            if (t.sprite) this.drawSprite(t.sprite, c.x + c.size / 2, c.y + c.size * 0.6, 0, t.animMs, c.size * 0.8);
+            if (t.sprite) this.drawOnCard(t.sprite, c, t.animMs);
             if (t.owned) {
                 ctx.font = `${Math.max(9, Math.round(c.size * 0.2))}px system-ui, sans-serif`;
                 ctx.textAlign = "left";
@@ -2038,18 +2003,18 @@ class Game {
     // 넓은 대기석 카드의 글씨: 이름(★) / 타입·기술 / 공격 모양·사거리
     drawBenchText(c, t) {
         const ctx = this.ctx, tx = this.texts;
-        const left = c.x + c.size + 2, right = c.x + c.w - 8;
+        const left = c.x + c.size + 2, room = c.x + c.w - 8 - left; // room: 글자 자리. 긴 글은 끝이 잘리지 않게 폭을 좁혀 씁니다.
         const fs = Math.max(11, Math.round(c.size * 0.15));
         ctx.save();
         ctx.beginPath();
-        ctx.rect(left, c.y, right - left, c.size);
+        ctx.rect(left, c.y, room, c.size);
         ctx.clip();
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const rows = [c.y + c.size * 0.25, c.y + c.size * 0.52, c.y + c.size * 0.78];
         ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
         ctx.fillStyle = t.isMega ? "#b8860b" : "#2b2b38";
-        ctx.fillText(`${t.def.name}${t.stars > 0 ? ` ★${t.stars}` : ""}`, left, rows[0]);
+        ctx.fillText(`${t.def.name}${t.stars > 0 ? ` ★${t.stars}` : ""}`, left, rows[0], room);
         // 타입 색 점 + 기술 이름
         ctx.fillStyle = t.weapon.color || "#888";
         ctx.beginPath();
@@ -2058,11 +2023,11 @@ class Game {
         ctx.font = `bold ${fs}px system-ui, sans-serif`;
         ctx.fillStyle = "#3a3a48";
         const ail = t.ailment && t.ailmentChance > 0 ? `  ${tx[`ail.${t.ailment}`] || ""} ${Math.round(t.ailmentChance * 100)}%` : "";
-        ctx.fillText(t.weapon.name + ail, left + fs, rows[1]);
+        ctx.fillText(t.weapon.name + ail, left + fs, rows[1], room - fs);
         ctx.font = `${fs - 1}px system-ui, sans-serif`;
         ctx.fillStyle = "#666";
         const range = (tx.range || "{0}").replace("{0}", (Math.round(t.range * 10) / 10).toString());
-        ctx.fillText(`${tx[`kind.${t.kind}`] || t.kind} · ${range}`, left, rows[2]);
+        ctx.fillText(`${tx[`kind.${t.kind}`] || t.kind} · ${range}`, left, rows[2], room);
         ctx.restore();
     }
 
@@ -2177,6 +2142,8 @@ class Game {
         ctx.font = "bold 20px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
+        const long = ctx.measureText(b.text).width, room = this.viewW - 56;
+        if (long > room) ctx.font = `bold ${Math.floor(20 * room / long)}px system-ui, sans-serif`; // 좁은 화면에서는 글씨를 줄여 맞춤
         const w = ctx.measureText(b.text).width + 40;
         const y = this.mapY + this.tile * this.rows * 0.5;
         ctx.fillStyle = "rgb(20 24 40 / 78%)";

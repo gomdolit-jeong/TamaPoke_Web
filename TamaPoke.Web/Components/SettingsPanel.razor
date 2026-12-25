@@ -44,7 +44,7 @@
 
     <label class="setting-row">
         <span>@Loc.T("web.settings.notify")</span>
-        <input type="checkbox" checked="@Pet.Settings.UseNotifications" @onchange="ToggleNotifications" />
+        <input type="checkbox" @bind:get="Pet.Settings.UseNotifications" @bind:set="ToggleNotificationsAsync" />
     </label>
     <p class="setting-hint @(_notifyDenied ? "is-warning" : "")">@Loc.T(_notifyDenied ? "web.settings.notifyDenied" : "web.settings.notify.hint")</p>
 
@@ -54,7 +54,7 @@
         {
             int generation = g;
             <label>
-                <input type="checkbox" checked="@Pet.Settings.SelectedGenerations.Contains(generation)" @onchange="e => ToggleGeneration(generation, (bool)e.Value!)" />
+                <input type="checkbox" @bind:get="Pet.Settings.SelectedGenerations.Contains(generation)" @bind:set="selected => ToggleGeneration(generation, selected)" />
                 @Loc.T($"region.{generation}")
             </label>
         }
@@ -85,7 +85,7 @@
     <h3>@Loc.T("web.settings.defaults")</h3>
     <p class="setting-hint">@Loc.T(_defaultsRestored ? "web.settings.defaults.done" : "web.settings.defaults.hint")</p>
     <div class="pet-prompt">
-        <button type="button" @onclick="RestoreDefaults">@Loc.T("web.settings.defaults")</button>
+        <button type="button" @onclick="RestoreDefaultsAsync">@Loc.T("web.settings.defaults")</button>
     </div>
 
     <a class="setting-link" href="@ManualUrl" target="_blank" rel="noopener">📖 @Loc.T("tray.manual")</a>
@@ -158,12 +158,14 @@
     private bool _defaultsRestored;
 
     // 설정만 처음 값으로 되돌립니다. 포켓몬과 도감은 그대로입니다.
-    private void RestoreDefaults()
+    private async Task RestoreDefaultsAsync()
     {
         Pet.Settings = new GameSettings();
         Pet.NeedsSave = true;
         _notifyDenied = false;
         _defaultsRestored = true;
+        _uiScale = 1;
+        await JS.InvokeVoidAsync("tamaPoke.setUiScale", _uiScale);
     }
 
     private string ManualUrl => Loc.Language == Loc.English
@@ -171,9 +173,8 @@
         : "https://github.com/gomdolit-jeong/TamaPoke_PC/blob/main/MANUAL.ko.md";
 
     // 켤 때 브라우저에 알림 권한을 요청합니다. 거절하면 꺼진 채로 둡니다.
-    private async Task ToggleNotifications(ChangeEventArgs e)
+    private async Task ToggleNotificationsAsync(bool enable)
     {
-        bool enable = (bool)e.Value!;
         _notifyDenied = false;
         if (enable && !await JS.InvokeAsync<bool>("tamaPoke.requestNotificationPermission"))
         {

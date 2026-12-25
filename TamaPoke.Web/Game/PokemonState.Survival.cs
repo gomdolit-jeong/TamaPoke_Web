@@ -84,22 +84,17 @@ public sealed partial class PokemonState
         rewards.Add(L.F("web.survival.reward.bond", bond));
 
         // 2분마다 상처약 상자 하나(10분까지), 무한 모드는 5분마다 하나 더, 저주를 걸고 클리어하면 단계마다 하나 더.
-        // 다 버티면 좋은 상처약과 메가스톤 조각 기회
+        // 다 버티면 고급상처약과 메가스톤 조각 기회
         int boxes = minutes / 2 + extraMinutes / 5 + (result.Cleared ? result.Curse : 0);
-        for (int i = 0; i < boxes; i++)
-        {
-            int roll = Random.Shared.Next(100);
-            string item = roll < 55 ? ItemDex.Potion : roll < 80 ? ItemDex.MonsterBall : roll < 95 ? ItemDex.SuperPotion : ItemDex.HyperPotion;
-            AddItem(item, 1);
-            rewards.Add(L.F("web.survival.reward.item", L.T($"item.{item}.name")));
-        }
-        if (result.Cleared)
-        {
-            AddItem(ItemDex.HyperPotion, 1);
-            rewards.Add(L.F("web.survival.reward.item", L.T($"item.{ItemDex.HyperPotion}.name")));
-            if (Random.Shared.Next(100) < 40 + result.Curse * 10 && GiveMegaShards(1) is { } shard) rewards.Add(shard);
-        }
+        if (boxes > 0) rewards.Add(L.F("web.reward.boxes", OpenBoxes(boxes, PotionBox)));
+        if (result.Cleared) rewards.Add(L.F("web.reward.clear", GiveItems((ItemDex.HyperPotion, 1))));
 
+        // 그날 처음 5분을 넘기면 메가스톤 조각 하나, 다 버티면 확률로 하나 더
+        if (result.TimeSec >= SurvivalRules.FIRST_BONUS_SECONDS && TakeDailyFirst(RankTiers.SURVIVAL))
+            rewards.Add(L.F("web.survival.reward.first", GiveSureShard(RankTiers.SURVIVAL)));
+        if (result.Cleared && Random.Shared.Next(100) < 40 + result.Curse * 10 && GiveDailyShard(RankTiers.SURVIVAL) is { } shard) rewards.Add("💎 " + shard);
+
+        rewards.AddRange(ClaimTiers(RankTiers.SURVIVAL, SurvivalRules.TierValue(result.TimeSec, result.Curse)));
         NeedsSave = true;
         return (rewards, isBest);
     }

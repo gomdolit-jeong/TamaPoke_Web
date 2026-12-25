@@ -4,39 +4,39 @@
 
 @if (_isMoreOpen)
 {
-    <button type="button" class="menu-backdrop" aria-label="@Loc.T("common.close")" @onclick="() => _isMoreOpen = false"></button>
+    <button type="button" class="menu-backdrop" aria-label="@Loc.T("common.close")" @onclick="CloseMore"></button>
 }
 <nav class="pet-menu @(_isMoreOpen ? "is-more-open" : "")" aria-label="@Loc.T("web.menu")">
     <h2 class="pet-menu-title">@Loc.T("web.menu")</h2>
-    <button type="button" class="menu-primary menu-battle" disabled="@(!Pet.CanStartActivity)" @onclick="() => Run(OnStartBattle)">@Label(Loc.T("web.menu.battle"))</button>
+    <button type="button" class="menu-primary menu-battle" disabled="@(!CanStart)" @onclick="() => Run(OnStartBattle)">@Label(Loc.T("web.menu.battle"))</button>
     <button type="button" class="menu-arena" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenArena)">@Label(Loc.T("web.menu.arena"))</button>
     <button type="button" class="menu-survival" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenSurvival)">@Label(Loc.T("web.menu.survival"))</button>
     <button type="button" class="menu-defense" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenDefense)">@Label(Loc.T("web.menu.defense"))</button>
     <button type="button" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenGym)">@Label(Loc.T("web.menu.gym"))</button>
-    <button type="button" disabled="@(!CanOpenProfile)" @onclick="() => Run(OnOpenProfile)">@Label(Loc.T("web.menu.profile"))</button>
+    <button type="button" disabled="@(!CanStart)" @onclick="() => Run(OnOpenProfile)">@Label(Loc.T("web.menu.profile"))</button>
     <button type="button" class="menu-primary" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenParty)">@Label(Loc.T("web.menu.party"))</button>
     <button type="button" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenBag)">@Label(Loc.T("web.menu.bag"))</button>
-    <button type="button" class="menu-primary" @onclick="() => Run(OnOpenDex)">@Label(Loc.T("web.menu.dex"))</button>
+    <button type="button" class="menu-primary" disabled="@(!CanOpenPanels)" @onclick="() => Run(OnOpenDex)">@Label(Loc.T("web.menu.dex"))</button>
     <hr />
-    <button type="button" class="menu-primary" disabled="@(!Pet.CanStartWalk)" @onclick="() => Run(OnStartWalk)">@Label(Loc.T("web.menu.walk"))</button>
+    <button type="button" class="menu-primary" disabled="@(IsWaiting || !Pet.CanStartWalk)" @onclick="() => Run(OnStartWalk)">@Label(Loc.T("web.menu.walk"))</button>
     <hr />
-    <button type="button" class="menu-more" aria-expanded="@(_isMoreOpen ? "true" : "false")" @onclick="() => _isMoreOpen = !_isMoreOpen">
+    <button type="button" class="menu-more" aria-expanded="@(_isMoreOpen ? "true" : "false")" @onclick="ToggleMore">
         @Label(_isMoreOpen ? "✕ " + Loc.T("common.close") : Loc.T("web.menu.more"))
     </button>
 
-    @if (_confirmRelease)
+    @if (_releaseTarget is not null)
     {
         <div class="pet-menu-confirm" role="alertdialog" aria-label="@Loc.T("release.confirm.title")">
             <p>@Loc.T("release.confirm.message")</p>
             <div class="pet-menu-row">
                 <button type="button" @onclick="Release">@Loc.T("common.yes")</button>
-                <button type="button" @onclick="() => _confirmRelease = false">@Loc.T("common.no")</button>
+                <button type="button" @onclick="() => _releaseTarget = null">@Loc.T("common.no")</button>
             </div>
         </div>
     }
     else
     {
-        <button type="button" disabled="@(!CanRelease)" @onclick="() => _confirmRelease = true">@Label(Loc.T("web.menu.release"))</button>
+        <button type="button" disabled="@(!CanRelease)" @onclick="() => _releaseTarget = Pet.Genes">@Label(Loc.T("web.menu.release"))</button>
     }
 
     <hr />
@@ -63,6 +63,7 @@
     };
 
     [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
+    [Parameter] public bool IsWaiting { get; set; } // 어느 세이브를 쓸지 고르는 중
     [Parameter] public RenderFragment? Cloud { get; set; }
     [Parameter] public EventCallback OnStartBattle { get; set; }
     [Parameter] public EventCallback OnOpenDex { get; set; }
@@ -78,23 +79,41 @@
     [Parameter] public EventCallback OnToggleMute { get; set; }
     [Parameter] public EventCallback OnToggleLanguage { get; set; }
 
-    private bool _confirmRelease;
     private bool _isMoreOpen; // 휴대폰 탭 바의 더보기
+
+    // 놔주기 확인 창이 묻고 있는 포켓몬. (유전자는 포켓몬마다 따로 있어서 이것으로 알아봅니다)
+    private PokemonGene? _releaseTarget;
+
+    // 배틀이나 게임이 시작되거나 대표가 바뀌면 묻던 창을 닫습니다.
+    protected override void OnParametersSet()
+    {
+        if (!CanRelease || !ReferenceEquals(_releaseTarget, Pet.Genes)) _releaseTarget = null;
+    }
+
+    // 더보기를 닫으면 놔주기 확인도 접습니다.
+    private void CloseMore() => (_isMoreOpen, _releaseTarget) = (false, null);
+
+    private void ToggleMore()
+    {
+        bool open = !_isMoreOpen;
+        CloseMore();
+        _isMoreOpen = open;
+    }
 
     private Task Run(EventCallback action)
     {
-        _isMoreOpen = false;
+        CloseMore();
         return action.InvokeAsync();
     }
 
-    private bool CanOpenProfile => Pet.CanStartActivity;
-    private bool CanOpenPanels => !Pet.IsAnyMiniGameOpen && !Pet.IsBattleOpen && !Pet.IsCeremony;
-    private bool CanRelease => Pet.CanStartActivity || (Pet.IsSleeping && !Pet.IsAnyMiniGameOpen);
+    // 세이브를 고르는 동안에는 시간이 멈춰 있어서, 새로 시작하는 버튼을 모두 끕니다.
+    private bool CanStart => !IsWaiting && Pet.CanStartActivity;
+    private bool CanOpenPanels => !IsWaiting && !Pet.IsAnyMiniGameOpen && !Pet.IsBattleOpen && !Pet.IsCeremony && !Pet.IsSwapMode;
+    private bool CanRelease => !IsWaiting && (Pet.CanStartActivity || (Pet.IsSleeping && !Pet.IsAnyMiniGameOpen));
 
     private void Release()
     {
-        _isMoreOpen = false;
-        _confirmRelease = false;
+        CloseMore();
         Pet.StartRelease();
     }
 }

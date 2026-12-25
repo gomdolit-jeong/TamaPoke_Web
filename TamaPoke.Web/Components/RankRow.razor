@@ -1,0 +1,25 @@
+@using TamaPoke.Web.Game
+@using TamaPoke.Web.Utils
+@inject Loc Loc
+@inject PokemonDex Dex
+
+@* 순위표 한 줄: 순위, 등급 액자를 두른 포켓몬, 트레이너 이름, 놀이마다 다른 설명(ChildContent), 기록 *@
+<li class="arena-row rank-row @RankTiers.RowCss(Game, Entry, Place) @(IsMe ? "is-me" : "")">
+    <span class="arena-place">@RankTiers.PlaceText(Place)</span>
+    <span class="party-sprite"><PortraitImage SpritePath="@Dex.SpritePath(Entry.SpeciesId, Entry.Form)" FallbackPath="@($"{Entry.SpeciesId:D4}")" /></span>
+    <span class="party-info">
+        <span class="party-name">@ArenaNames.Display(Entry.Nickname, Entry.Tag) <small class="arena-tag">@Entry.Tag</small>@if (IsMe) {<small class="rank-me">@Loc.T("web.arena.you")</small>}</span>
+        @ChildContent
+    </span>
+    <span class="arena-score">@Record@if (Detail is not null) {<small>@Detail</small>}</span>
+</li>
+
+@code {
+    [Parameter, EditorRequired] public required string Game { get; set; } // RankTiers.ARENA 등
+    [Parameter, EditorRequired] public required IRankEntry Entry { get; set; }
+    [Parameter] public int? Place { get; set; } // 순위표 밖이면 null
+    [Parameter] public bool IsMe { get; set; }
+    [Parameter, EditorRequired] public required string Record { get; set; }
+    [Parameter] public string? Detail { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

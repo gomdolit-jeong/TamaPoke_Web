@@ -1,5 +1,3 @@
-using System.Text.Json;
-using Microsoft.JSInterop;
 using TamaPoke.Web.Sprites;
 
 namespace TamaPoke.Web.Game;
@@ -8,10 +6,7 @@ namespace TamaPoke.Web.Game;
 // 기록은 더 좋은 점수일 때만 저장하고, 점수 계산과 저장 간격은 Firestore 규칙이 다시 확인합니다.
 public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex skills, SpriteLoader sprites)
 {
-    public const int TOP_COUNT = 100;
     private const int ROSTER_SIZE = 8;
-
-    public static string CurrentSeason => ArenaRules.SeasonKey(DateTime.UtcNow);
 
     // --- 고른 포켓몬 ---
 
@@ -320,50 +315,17 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
 
     // --- 랭킹 ---
 
-    public async Task<SurvivalBoard?> LoadAsync()
-    {
-        if (cloud.UserId is not { } uid) return null;
-        string season = CurrentSeason;
-        try
-        {
-            string raw = await cloud.CallAsync<string>("survivalLoad", season, TOP_COUNT);
-            var data = JsonSerializer.Deserialize(raw, SurvivalJsonContext.Default.SurvivalBoardData) ?? new SurvivalBoardData();
-            var me = data.Me is { } stored ? SurvivalRules.Sanitize(stored, dex) : null;
-            var top = data.Top.Select(e => SurvivalRules.Sanitize(e, dex)).OfType<SurvivalEntry>()
-                .OrderByDescending(e => e.Score).Take(TOP_COUNT).ToList();
-            int index = top.FindIndex(e => e.Uid == uid);
-            return new SurvivalBoard(season, me, index >= 0 ? index + 1 : null, top);
-        }
-        catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException)
-        {
-            Console.WriteLine($"서바이벌 랭킹 읽기 실패: {ex.Message}");
-            return null;
-        }
-    }
-
-    // 시작 화면용: 로그인하지 않아도 이번 주 상위 count명을 읽습니다. 실패하면 null입니다.
-    public async Task<List<SurvivalEntry>?> LoadTopAsync(int count)
-    {
-        try
-        {
-            string raw = await cloud.CallPublicAsync<string>("survivalTop", CurrentSeason, count);
-            var data = JsonSerializer.Deserialize(raw, SurvivalJsonContext.Default.SurvivalBoardData) ?? new SurvivalBoardData();
-            return [.. data.Top.Select(e => SurvivalRules.Sanitize(e, dex)).OfType<SurvivalEntry>().OrderByDescending(e => e.Score)];
-        }
-        catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException)
-        {
-            Console.WriteLine($"서바이벌 순위 읽기 실패: {ex.Message}");
-            return null;
-        }
-    }
+    private RankStore<SurvivalEntry>? _ranks;
+    public RankStore<SurvivalEntry> Ranks => _ranks ??= new(cloud, RankTiers.SURVIVAL,
+        SurvivalJsonContext.Default.SurvivalEntry, SurvivalJsonContext.Default.RankBoardDataSurvivalEntry, entry => SurvivalRules.Sanitize(entry, dex));
 
     // 게임 화면 오른쪽 위 "다음 순위" 표시용: 이번 주 순위표 (로그인 안 했으면 디버그 빌드에서만 가짜 순위표)
     public async Task<List<SurvivalRival>> LoadRivalsAsync()
     {
-        var board = cloud.UserId is null ? SampleBoard() : await LoadAsync();
+        var board = cloud.UserId is null ? SampleBoard() : await Ranks.LoadAsync(ArenaRules.ThisWeek);
         if (board is null) return [];
         string? uid = cloud.UserId;
-        return board.Top.Select((entry, i) => new SurvivalRival(i + 1, SurvivalRules.Display(entry), entry.TimeSec, entry.Kills, entry.Uid == uid && uid is not null, entry.Curse)).ToList();
+        return board.Top.Select((entry, i) => new SurvivalRival(i + 1, ArenaNames.Display(entry.Nickname, entry.Tag), entry.TimeSec, entry.Kills, entry.Uid == uid && uid is not null, entry.Curse)).ToList();
     }
 
 #if DEBUG
@@ -372,7 +334,7 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
     private static readonly string[] SampleNames = ["AshKetchum", "MistyWater", "Speedy", "TankMode", "Lucky7", "NightOwl", "Volt", "LeafStorm"];
 
     // 로컬 테스트: 로그인 없이 가짜 트레이너 30명으로 랭킹 화면(과 게임 중 다음 순위 표시)을 미리 봅니다.
-    public SurvivalBoard? SampleBoard()
+    public RankBoard<SurvivalEntry>? SampleBoard()
     {
         var random = new Random(17);
         var top = Enumerable.Range(0, 30).Select(i =>
@@ -398,65 +360,40 @@ public sealed class SurvivalService(CloudSave cloud, PokemonDex dex, SkillDex sk
                 MoveLevels = Enumerable.Range(0, 4).Select(_ => random.Next(1, SurvivalRules.MAX_MOVE_LEVEL + 1)).ToArray(),
             };
         }).OrderByDescending(e => e.Score).ToList();
-        return new SurvivalBoard("sample", null, null, top);
+        return new RankBoard<SurvivalEntry>("sample", null, null, top);
     }
 #else
-    public SurvivalBoard? SampleBoard() => null;
+    public RankBoard<SurvivalEntry>? SampleBoard() => null;
 #endif
 
-    public enum SubmitOutcome { NotSignedIn, NotBetter, Saved, Failed }
-
     // 이번 주 내 기록보다 좋으면 저장합니다. 저장한 뒤의 순위표도 돌려줍니다.
-    public async Task<(SubmitOutcome Outcome, SurvivalBoard? Board)> SubmitAsync(PokemonState pet, int speciesId, SurvivalResult result)
+    public Task<(SubmitOutcome Outcome, RankBoard<SurvivalEntry>? Board)> SubmitAsync(PokemonState pet, int speciesId, SurvivalResult raw)
     {
-        if (cloud.UserId is not { } uid) return (SubmitOutcome.NotSignedIn, null);
-        var board = await LoadAsync();
-        if (board is null) return (SubmitOutcome.Failed, null);
-
-        result = SurvivalRules.Clamp(result);
+        var result = SurvivalRules.Clamp(raw);
         long score = SurvivalRules.RankScore(result);
-        if (board.Me is { } best && best.Score >= score) return (SubmitOutcome.NotBetter, board);
-
-        var pick = PickFor(pet, speciesId);
-        // 랭킹에는 끝까지 진화한 모습으로 올립니다. (고른 포켓몬의 진화 계통이 아니면 고른 포켓몬)
-        int finalSpecies = result.FinalSpeciesId > 0 && pick.Stages.Any(stage => stage.Contains(result.FinalSpeciesId)) ? result.FinalSpeciesId : pick.SpeciesId;
-        var (moves, moveLevels) = SurvivalRules.MovesOf(result);
-        var entry = new SurvivalEntry
+        return Ranks.SubmitAsync(score, (uid, old) =>
         {
-            Tag = ArenaRules.TagFor(uid),
-            Nickname = ArenaNames.Check(pet.ArenaNickname) == NicknameProblem.None ? pet.ArenaNickname : board.Me?.Nickname,
-            SpeciesId = finalSpecies,
-            Level = Math.Clamp(result.Level, 1, ArenaRules.MAX_LEVEL), // 게임 안에서 도달한 레벨
-            Form = finalSpecies == pick.SpeciesId ? pick.Form : "",
-            Shiny = pick.Shiny,
-            Score = score,
-            TimeSec = result.TimeSec,
-            Kills = result.Kills,
-            Cleared = result.Cleared,
-            Moves = moves,
-            MoveLevels = moveLevels,
-            Curse = result.Curse,
-        };
-
-        try
-        {
-            string json = JsonSerializer.Serialize(entry, SurvivalJsonContext.Default.SurvivalEntry);
-            string error = await cloud.CallAsync<string>("survivalSave", board.Season, json);
-            if (error.Length > 0)
+            var pick = PickFor(pet, speciesId);
+            // 랭킹에는 끝까지 진화한 모습으로 올립니다. (고른 포켓몬의 진화 계통이 아니면 고른 포켓몬)
+            int finalSpecies = result.FinalSpeciesId > 0 && pick.Stages.Any(stage => stage.Contains(result.FinalSpeciesId)) ? result.FinalSpeciesId : pick.SpeciesId;
+            var (moves, moveLevels) = SurvivalRules.MovesOf(result);
+            return new SurvivalEntry
             {
-                Console.WriteLine($"서바이벌 기록 저장 실패: {error}");
-                return (SubmitOutcome.Failed, board);
-            }
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException)
-        {
-            Console.WriteLine($"서바이벌 기록 저장 실패: {ex.Message}");
-            return (SubmitOutcome.Failed, board);
-        }
-
-        var me = entry with { Uid = uid };
-        var top = board.Top.Where(e => e.Uid != uid).Append(me).OrderByDescending(e => e.Score).Take(TOP_COUNT).ToList();
-        int index = top.FindIndex(e => e.Uid == uid);
-        return (SubmitOutcome.Saved, new SurvivalBoard(board.Season, me, index >= 0 ? index + 1 : null, top));
+                Uid = uid,
+                Tag = ArenaRules.TagFor(uid),
+                Nickname = ArenaNames.Of(pet, old?.Nickname),
+                SpeciesId = finalSpecies,
+                Level = Math.Clamp(result.Level, 1, ArenaRules.MAX_LEVEL), // 게임 안에서 도달한 레벨
+                Form = finalSpecies == pick.SpeciesId ? pick.Form : "",
+                Shiny = pick.Shiny,
+                Score = score,
+                TimeSec = result.TimeSec,
+                Kills = result.Kills,
+                Cleared = result.Cleared,
+                Moves = moves,
+                MoveLevels = moveLevels,
+                Curse = result.Curse,
+            };
+        });
     }
 }

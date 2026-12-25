@@ -1,8 +1,12 @@
 @using TamaPoke.Web.Game
 @using TamaPoke.Web.Utils
 @inject Loc Loc
+@inject PokemonDex Dex
+@inject CloudSave CloudSave
+@inject DefenseService Defense
+@inject IJSRuntime JS
 
-@* 디펜스 준비 창: 난이도를 고르고 시작합니다. 서바이벌 준비 창과 같은 모양입니다. *@
+@* 디펜스 준비 창(난이도를 고르고 시작)과 랭킹. 서바이벌 준비 창과 같은 모양입니다. *@
 <div class="arena-backdrop" @onclick="OnClose"></div>
 <section class="pet-panel arena-panel defense-panel" role="dialog" aria-label="@Loc.T("web.defense.title")">
     <header class="pet-panel-header">
@@ -10,51 +14,156 @@
         <button type="button" class="pet-close" aria-label="@Loc.T("common.close")" title="@Loc.T("common.close")" @onclick="OnClose"></button>
     </header>
 
-    <div class="arena-body">
-        <p class="defense-intro">@string.Format(Loc.T("web.defense.intro"), DefenseRules.WAVES)</p>
-        <h3>@Loc.T("web.defense.level")</h3>
-        <div class="defense-levels" role="group" aria-label="@Loc.T("web.defense.level")">
-            @for (int i = 0; i < DefenseRules.Levels.Length; i++)
-            {
-                int level = i;
-                bool selected = Pet.DefenseDifficulty == level;
-                int best = Pet.DefenseBestOf(level);
-                <button type="button" class="defense-level is-level-@level @(selected ? "is-selected" : "")" aria-pressed="@(selected ? "true" : "false")"
-                        @onclick="() => { Pet.DefenseDifficulty = level; Pet.NeedsSave = true; }">
-                    <span class="defense-level-head">
-                        <strong>@Loc.T($"web.defense.level.{level}")</strong>
-                        <span>@(best > 0 ? $"{(best >= DefenseRules.WAVES ? "🏆" : "🏅")} {string.Format(Loc.T("web.defense.best"), best)}" : Loc.T("web.defense.best.none"))</span>
-                    </span>
-                    <span class="defense-level-desc">@LevelText(DefenseRules.Levels[level])</span>
-                    @if (DefenseRules.Levels[level].Adapt > 0)
-                    {
-                        <span class="defense-level-desc">⚠️ @string.Format(Loc.T("web.defense.level.adapt"), Percent(DefenseRules.Levels[level].Adapt))</span>
-                    }
-                </button>
-            }
-        </div>
-
-        <details class="arena-info">
-            <summary>@Loc.T("web.survival.info")</summary>
-            <DefenseGuide />
-        </details>
+    <div class="arena-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="@(_showRanking ? "false" : "true")" class="@(_showRanking ? "" : "is-active")" @onclick="() => _showRanking = false">@Loc.T("web.defense.tab.play")</button>
+        <button type="button" role="tab" aria-selected="@(_showRanking ? "true" : "false")" class="@(_showRanking ? "is-active" : "")" @onclick="() => _showRanking = true">@Loc.T("web.arena.tab.ranking")</button>
     </div>
 
-    <div class="survival-start">
-        <button type="button" class="arena-random" disabled="@(!Pet.CanStartDefense)" @onclick="OnStart">
-            @string.Format(Loc.T("web.defense.startWith"), Loc.T($"web.defense.level.{Pet.DefenseDifficulty}"))
-        </button>
-        @if (StartProblem is { } problem)
+    @{
+        // 역대 순위를 보는 동안은 역대 기록
+        bool isAllTime = _showRanking && _allTime is not null;
+        var mine = isAllTime ? _allTime : _board;
+    }
+    <div class="arena-me">
+        <span>@(mine?.Me is { } me ? string.Format(Loc.T(isAllTime ? "web.rank.me.all" : "web.survival.me"), DefenseRules.RecordText(me)) : Loc.T(isAllTime ? "web.rank.me.all.none" : "web.survival.me.none"))</span>
+        @if (_showRanking && mine?.MyRank is not null)
         {
-            <p class="arena-message is-warning">@problem</p>
+            <button type="button" class="arena-jump" @onclick="JumpToMeAsync">@Loc.T("web.arena.jump")</button>
+        }
+        <span class="arena-rank">@(mine?.MyRank is int rank ? string.Format(Loc.T("web.arena.rank"), rank) : Loc.T("web.arena.unranked"))</span>
+    </div>
+
+    <div class="arena-body" @key="_showRanking">
+        @if (_showRanking)
+        {
+            @if (!IsSignedIn && _board is null)
+            {
+                <p class="arena-message">@Loc.T("web.survival.signIn")</p>
+                <TierBar Pet="Pet" Game="@RankTiers.DEFENSE" Need="NeedText" NeedNote="@NeedNote" />
+            }
+            else if (_isLoading)
+            {
+                <p class="arena-message" role="status">@Loc.T("web.loading")</p>
+            }
+            else
+            {
+                @if (!IsSignedIn)
+                {
+                    <p class="arena-message is-warning">@Loc.T("web.arena.sample")</p>
+                }
+                <RankList TEntry="DefenseEntry" Pet="Pet" Game="@RankTiers.DEFENSE" Weekly="_board" OnRetryWeekly="LoadAsync" LoadAllTime="LoadAllTimeAsync" LoadChampion="LoadChampionAsync"
+                          OnAllTime="board => _allTime = board" Need="NeedText" NeedNote="@NeedNote" Record="DefenseRules.RecordText">
+                    <Row>
+                        <RankRow Game="@RankTiers.DEFENSE" Entry="context.Entry" Place="context.Place" IsMe="context.IsMe"
+                                 Record="@WaveText(context.Entry)" Detail="@($"{LevelName(context.Entry.Difficulty)} · KO {context.Entry.Kills}")">
+                            <span class="party-level">@Dex.GetName(context.Entry.SpeciesId, Loc.Language)</span>
+                            @if (context.Entry.Partners.Length > 0)
+                            {
+                                @* 함께한 포켓몬 (데미지가 많은 순서) *@
+                                <span class="defense-partners">
+                                    @foreach (int id in context.Entry.Partners)
+                                    {
+                                        <span title="@Dex.GetName(id, Loc.Language)"><PortraitImage SpritePath="@($"{id:D4}")" Size="24" Alt="@Dex.GetName(id, Loc.Language)" /></span>
+                                    }
+                                </span>
+                            }
+                        </RankRow>
+                    </Row>
+                </RankList>
+            }
+        }
+        else
+        {
+            <p class="today-note">@Pet.DailyFirstText(RankTiers.DEFENSE)</p>
+            <p class="defense-intro">@string.Format(Loc.T("web.defense.intro"), DefenseRules.WAVES)</p>
+            <h3>@Loc.T("web.defense.level")</h3>
+            <div class="defense-levels" role="group" aria-label="@Loc.T("web.defense.level")">
+                @for (int i = 0; i < DefenseRules.Levels.Length; i++)
+                {
+                    int level = i;
+                    bool selected = Pet.DefenseDifficulty == level;
+                    int best = Pet.DefenseBestOf(level);
+                    <button type="button" class="defense-level is-level-@level @(selected ? "is-selected" : "")" aria-pressed="@(selected ? "true" : "false")"
+                            @onclick="() => { Pet.DefenseDifficulty = level; Pet.NeedsSave = true; }">
+                        <span class="defense-level-head">
+                            <strong>@Loc.T($"web.defense.level.{level}")</strong>
+                            <span>@(best > 0 ? $"{(best >= DefenseRules.WAVES ? "🏆" : "🏅")} {string.Format(Loc.T("web.defense.best"), best)}" : Loc.T("web.defense.best.none"))</span>
+                        </span>
+                        <span class="defense-level-desc">@LevelText(DefenseRules.Levels[level])</span>
+                        @if (DefenseRules.Levels[level].Adapt > 0)
+                        {
+                            <span class="defense-level-desc">⚠️ @string.Format(Loc.T("web.defense.level.adapt"), Percent(DefenseRules.Levels[level].Adapt))</span>
+                        }
+                    </button>
+                }
+            </div>
+
+            <details class="arena-info">
+                <summary>@Loc.T("web.survival.info")</summary>
+                <DefenseGuide />
+            </details>
+            <p class="party-note">@Loc.T(IsSignedIn ? "web.survival.signedNote" : "web.survival.guestNote")</p>
         }
     </div>
+
+    @if (!_showRanking)
+    {
+        <div class="survival-start">
+            <button type="button" class="arena-random" disabled="@(!Pet.CanStartDefense)" @onclick="OnStart">
+                @string.Format(Loc.T("web.defense.startWith"), Loc.T($"web.defense.level.{Pet.DefenseDifficulty}"))
+            </button>
+            @if (StartProblem is { } problem)
+            {
+                <p class="arena-message is-warning">@problem</p>
+            }
+        </div>
+    }
 </section>
 
 @code {
     [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnStart { get; set; }
+
+    private bool _showRanking, _isLoading;
+    private RankBoard<DefenseEntry>? _board;
+    private RankBoard<DefenseEntry>? _allTime; // 역대 순위를 보는 동안만
+
+    private bool IsSignedIn => CloudSave.IsSignedIn && CloudSave.IsAccountReady;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    // 로그인하지 않았으면 디버그 빌드에서만 가짜 순위표
+    private async Task LoadAsync()
+    {
+        if (!IsSignedIn)
+        {
+            _board = Defense.SampleBoard();
+            return;
+        }
+        _isLoading = true;
+        StateHasChanged();
+        _board = await Defense.Ranks.LoadAsync(ArenaRules.ThisWeek);
+        _isLoading = false;
+    }
+
+    private async Task<RankBoard<DefenseEntry>?> LoadAllTimeAsync() =>
+        IsSignedIn ? await Defense.Ranks.LoadAllTimeAsync(_board?.Me, searchPast: false) : Defense.SampleBoard();
+
+    private async Task<DefenseEntry?> LoadChampionAsync() =>
+        IsSignedIn ? (await Defense.Ranks.LoadTopAsync(ArenaRules.LastWeek, 1))?.FirstOrDefault() : _board?.Top.FirstOrDefault();
+
+    private async Task JumpToMeAsync() => await JS.InvokeVoidAsync("tamaPoke.scrollToElement", ".arena-row.is-me");
+
+    private string LevelName(int level) => Loc.T($"web.defense.level.{level}");
+
+    private string WaveText(DefenseEntry entry) => (entry.Wave >= DefenseRules.WAVES ? "🏆 " : "") + string.Format(Loc.T("web.defense.waves"), entry.Wave);
+
+    // 고른 난이도로 등급에 닿는 웨이브 (웨이브 × 난이도 배수가 기준)
+    private string NeedText(RankTier tier) =>
+        string.Format(Loc.T("web.defense.waves"), (int)Math.Ceiling((double)RankTiers.CutOf(RankTiers.DEFENSE, tier) / DefenseRules.TierValue(1, Pet.DefenseDifficulty)));
+
+    private string NeedNote => string.Format(Loc.T("web.tier.need.level"), LevelName(Pet.DefenseDifficulty));
 
     private static int Percent(double rate) => (int)Math.Round(rate * 100);
 
@@ -74,9 +183,10 @@
         return string.Join(" · ", parts);
     }
 
-    // 시작할 수 없는 이유 (자고 있거나, 기력이 모자라거나, 다른 활동 중)
+    // 시작할 수 없는 이유 (알이거나, 자고 있거나, 기력이 모자라거나, 다른 활동 중)
     private string? StartProblem =>
         Pet.CanStartDefense ? null
+        : Pet.IsEgg ? Loc.T("web.survival.egg")
         : Pet.IsSleeping ? Loc.T("web.survival.sleeping")
         : Pet.CanStartActivity ? string.Format(Loc.T("web.survival.tired"), DefenseRules.MIN_ENERGY)
         : Loc.T("web.survival.busy");

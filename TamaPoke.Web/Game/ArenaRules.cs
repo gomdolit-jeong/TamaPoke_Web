@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using TamaPoke.Web.Utils;
 
 namespace TamaPoke.Web.Game;
 
 // 대전에 등록한 포켓몬 (Firestore arena/{시즌}/players/{uid} 문서 한 개)
 // 상대는 이 정보로 만든 포켓몬과 싸우고, 컴퓨터가 상대 포켓몬을 조종합니다.
-public sealed record ArenaEntry
+public sealed record ArenaEntry : IRankEntry
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Uid { get; init; }
     public string Tag { get; init; } = "";
@@ -18,29 +19,30 @@ public sealed record ArenaEntry
     public int[] Genes { get; init; } = new int[4];    // 체력, 공격, 방어, 스피드
     public int[] Training { get; init; } = new int[3]; // 공격, 방어, 스피드 훈련
     public int Points { get; init; } = ArenaRules.START_POINTS;
+    [JsonIgnore] public long Score => Points;
+    [JsonIgnore] public int TierValue => Points;
+    [JsonIgnore] public bool HasPlayed => Wins + Losses > 0;
     public int Wins { get; init; }
     public int Losses { get; init; }
+
+    // 컴퓨터 트레이너 (ArenaTrainers). 저장하지 않습니다.
+    [JsonIgnore] public bool IsBot { get; init; }
 
     // 로그인한 사람이 정한 닉네임 (영어 글자와 숫자). 정하지 않았으면 없습니다.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Nickname { get; init; }
 }
 
-public sealed class ArenaBoardData
-{
-    public ArenaEntry? Me { get; set; }
-    public List<ArenaEntry> Top { get; set; } = [];
-}
-
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ArenaEntry))]
-[JsonSerializable(typeof(ArenaBoardData))]
+[JsonSerializable(typeof(RankBoardData<ArenaEntry>))]
 internal sealed partial class ArenaJsonContext : JsonSerializerContext;
 
 // 대전 규칙: 각자 키운 레벨 그대로 싸우고(최대 100), 점수는 주마다 새로 시작합니다.
 public static class ArenaRules
 {
     public const int MAX_LEVEL = 100;
-    public const int NEAR_LEVEL = 10; // 랜덤 상대는 레벨 차이가 이 안쪽인 트레이너부터 고릅니다.
+    public const int NEAR_LEVEL = 10; // 랜덤 상대: 레벨 차이가 이 안쪽인 트레이너와
+    public const int NEAR_BOTS = 3;   // 점수가 가장 가까운 컴퓨터 트레이너 이만큼 가운데서 고릅니다.
     public const int START_POINTS = 1000;
     public const int MAX_GENE = 31;
     public const int MAX_TRAINING = 100;
@@ -48,10 +50,21 @@ public static class ArenaRules
     // 시즌: 세계 어디서나 같도록 UTC 기준 ISO 주 번호 (예: 2026-W45)
     public static string SeasonKey(DateTime utcNow) => $"{ISOWeek.GetYear(utcNow)}-W{ISOWeek.GetWeekOfYear(utcNow):D2}";
 
-    public static (DateTime Start, DateTime End) SeasonRange(DateTime utcNow)
+    public static string ThisWeek => SeasonKey(DateTime.UtcNow);
+    public static string LastWeek => SeasonKey(DateTime.UtcNow.AddDays(-7));
+
+    // 주가 바뀌어도 이어지는 순위표 (세 놀이 모두)
+    public const string ALL_TIME = "all";
+
+    // "이번 주 시즌 12/21 ~ 12/27 (월요일마다 새로 시작)"
+    public static string SeasonText
     {
-        var start = ISOWeek.ToDateTime(ISOWeek.GetYear(utcNow), ISOWeek.GetWeekOfYear(utcNow), DayOfWeek.Monday);
-        return (start, start.AddDays(6));
+        get
+        {
+            var utcNow = DateTime.UtcNow;
+            var start = ISOWeek.ToDateTime(ISOWeek.GetYear(utcNow), ISOWeek.GetWeekOfYear(utcNow), DayOfWeek.Monday);
+            return L.F("web.arena.season", start.ToString("M/d"), start.AddDays(6).ToString("M/d"));
+        }
     }
 
     // 계정 정보를 드러내지 않는 짧은 이름표 (#AB12)
@@ -79,11 +92,10 @@ public static class ArenaRules
     // 기록은 그대로 두고 포켓몬과 닉네임을 지금 세이브에 맞춥니다. (닉네임은 세이브에 있어서 시즌이 바뀌어도 남습니다)
     public static ArenaEntry Snapshot(PokemonState pet, string tag, ArenaEntry? record)
     {
-        string? nickname = ArenaNames.Check(pet.ArenaNickname) == NicknameProblem.None ? pet.ArenaNickname : record?.Nickname;
         return new()
         {
             Tag = tag,
-            Nickname = nickname,
+            Nickname = ArenaNames.Of(pet, record?.Nickname),
             SpeciesId = pet.SpeciesId,
             Level = ArenaLevel(pet.Level),
             Form = pet.SpriteForm,
@@ -100,17 +112,11 @@ public static class ArenaRules
 
     public static int ArenaLevel(int level) => Math.Clamp(level, 1, MAX_LEVEL);
 
-
-    // 레벨이 비슷한 상대 중에서 고르고, 없으면 레벨이 가장 가까운 쪽에서 고릅니다.
-    public static ArenaEntry? PickRandomFoe(IReadOnlyList<ArenaEntry> foes, int myLevel, Random random)
+    // 비슷한 상대를 무작위로 고릅니다. 레벨이 비슷한 사람이 없어도 컴퓨터 트레이너가 있습니다.
+    public static ArenaEntry PickRandomFoe(ArenaEntry me, IEnumerable<ArenaEntry> foes, IEnumerable<ArenaEntry> bots, Random random)
     {
-        if (foes.Count == 0) return null;
-        var near = foes.Where(f => Math.Abs(f.Level - myLevel) <= NEAR_LEVEL).ToList();
-        if (near.Count == 0)
-        {
-            int closest = foes.Min(f => Math.Abs(f.Level - myLevel));
-            near = foes.Where(f => Math.Abs(f.Level - myLevel) == closest).ToList();
-        }
+        var near = foes.Where(f => Math.Abs(f.Level - me.Level) <= NEAR_LEVEL)
+            .Concat(bots.OrderBy(b => Math.Abs(b.Points - me.Points)).Take(NEAR_BOTS)).ToList();
         return near[random.Next(near.Count)];
     }
 

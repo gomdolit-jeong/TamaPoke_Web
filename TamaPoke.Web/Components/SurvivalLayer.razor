@@ -276,7 +276,8 @@
             </ul>
             <div class="survival-buttons">
                 <button type="button" class="pet-prompt-main" disabled="@(!Pet.CanStartSurvival || _isSubmitting)" @onclick="RetryAsync">@Loc.T("web.survival.retry")</button>
-                <button type="button" disabled="@_isSubmitting" @onclick="ExitAsync">@Loc.T("web.survival.exit")</button>
+                @* 인터넷이 끊기면 저장이 끝나지 않을 수 있어서, 저장하는 동안에도 나갈 수 있게 합니다. 저장은 뒤에서 이어집니다. *@
+                <button type="button" @onclick="ExitAsync">@Loc.T("web.survival.exit")</button>
             </div>
             @if (!Pet.CanStartSurvival)
             {
@@ -451,15 +452,7 @@
         StateHasChanged();
         var (outcome, board) = await Survival.SubmitAsync(Pet, Pet.SurvivalSpecies, result);
         _isSubmitting = false;
-        _rankText = outcome switch
-        {
-            SurvivalService.SubmitOutcome.Saved => board?.MyRank is int rank ? string.Format(Loc.T("web.survival.rank.saved"), rank) : Loc.T("web.survival.rank.savedNoRank"),
-            SurvivalService.SubmitOutcome.NotBetter => board?.Me is { } best
-                ? string.Format(Loc.T("web.survival.rank.notBetter"), SurvivalRules.RecordText(best.TimeSec, best.Kills), board.MyRank is int r ? string.Format(Loc.T("web.arena.rank"), r) : "-")
-                : "",
-            SurvivalService.SubmitOutcome.Failed => Loc.T("web.survival.rank.failed"),
-            _ => Loc.T("web.survival.rank.signIn"),
-        };
+        _rankText = RankStore<SurvivalEntry>.OutcomeText(outcome, board, SurvivalRules.RecordText);
         StateHasChanged();
     }
 
@@ -532,7 +525,7 @@
         {
             var form = evolveSetup.Forms[option.Index];
             <span class="survival-card-head">
-                <PortraitImage SpritePath="@($"{form.SpeciesId:D4}")" Emotion="@Sprites.PortraitEmotion.Joyous" Size="32" />
+                <PortraitImage SpritePath="@($"{form.SpeciesId:D4}")" Emotion="@Sprites.PortraitEmotion.Joyous" />
                 <strong>@form.Name</strong>
                 <span class="survival-card-level">@Loc.T("web.survival.evolve.card")</span>
             </span>

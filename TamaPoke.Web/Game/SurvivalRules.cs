@@ -130,7 +130,7 @@ public sealed record SurvivalChoice
 
 // --- 랭킹 (Firestore survival/{시즌}/players/{uid}) ---
 
-public sealed record SurvivalEntry
+public sealed record SurvivalEntry : IRankEntry
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Uid { get; init; }
     public string Tag { get; init; } = "";
@@ -150,15 +150,9 @@ public sealed record SurvivalEntry
 
     // 그 판의 저주 단계 (예전 기록에는 없어서 0). 0이면 저장하지 않습니다. (Firestore 규칙을 배포하기 전에도 저주 없는 기록은 저장되도록)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Curse { get; init; }
-}
 
-public sealed class SurvivalBoardData
-{
-    public SurvivalEntry? Me { get; set; }
-    public List<SurvivalEntry> Top { get; set; } = [];
+    [JsonIgnore] public int TierValue => SurvivalRules.TierValue(TimeSec, Curse);
 }
-
-public sealed record SurvivalBoard(string Season, SurvivalEntry? Me, int? MyRank, IReadOnlyList<SurvivalEntry> Top);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(SurvivalSetup))]
@@ -167,7 +161,7 @@ public sealed record SurvivalBoard(string Season, SurvivalEntry? Me, int? MyRank
 [JsonSerializable(typeof(List<SurvivalOption>))]
 [JsonSerializable(typeof(SurvivalChoice))]
 [JsonSerializable(typeof(SurvivalEntry))]
-[JsonSerializable(typeof(SurvivalBoardData))]
+[JsonSerializable(typeof(RankBoardData<SurvivalEntry>))]
 internal sealed partial class SurvivalJsonContext : JsonSerializerContext;
 
 public static class SurvivalRules
@@ -219,10 +213,21 @@ public static class SurvivalRules
 
     public static long RankScore(SurvivalResult result) => RankScore(result.TimeSec, result.Kills, result.Curse);
 
+    // 순위 등급(RankTiers)에 쓰는 점수: KO를 뺀 순위 점수
+    public static int TierValue(int timeSec, int curse) => timeSec * (RANK_CURSE_BASE + Math.Clamp(curse, 0, MAX_CURSE));
+
+    // 하루에 한 번, 이만큼 버티면 메가스톤 조각을 줍니다.
+    public const int FIRST_BONUS_SECONDS = 300;
+
     // 순위에서 버틴 시간을 더 쳐주는 비율(%): 저주 1단계마다 20
     public static int RankBonusPercent(int curse) => Math.Clamp(curse, 0, MAX_CURSE) * 100 / RANK_CURSE_BASE;
 
     public static string RecordText(int timeSec, int kills) => $"{Clock(timeSec)} · KO {kills}";
+
+    // 순위표의 기록: 순위는 저주까지 셈하므로 건 저주(☠)도 보여 줍니다.
+    public static string RecordText(SurvivalEntry entry) => $"{Clock(entry.TimeSec)} · {KillsText(entry)}";
+
+    public static string KillsText(SurvivalEntry entry) => $"KO {entry.Kills}{(entry.Curse > 0 ? $" · ☠{entry.Curse}" : "")}";
 
     // 게임이 보낸 값을 가능한 범위로 맞춥니다.
     public const int MAX_MOVE_LEVEL = 5;
@@ -440,6 +445,7 @@ public static class SurvivalRules
         PokemonType type = skill.Type;
         return kind switch
         {
+            "spray" when name == "Fire Blast" => "s_fireblast",                      // 大 자로 타오름
             "bolt" when fx == "w_bolt" && type is PokemonType.Ghost or PokemonType.Dark => "b_void",
             "bolt" when fx == "w_bolt" && type is PokemonType.Poison or PokemonType.Grass && Has("Ball|Bomb|Shot|Sphere|Orb|Seed") => "o_arcane",
             "nova" when fx == "nova" && type is PokemonType.Psychic or PokemonType.Fairy => "n_psy",
@@ -636,9 +642,6 @@ public static class SurvivalRules
     // 저주 설명 숫자: 적 체력 +%, 적 수 +%, 적 공격 +%, 경험치 +%
     public static (int Hp, int Spawn, int Damage, int Exp) CursePercents(int curse) =>
         ((int)Math.Round(curse * CURSE_HP * 100), (int)Math.Round(curse * CURSE_SPAWN * 100), (int)Math.Round(curse * CURSE_DAMAGE * 100), (int)Math.Round(curse * CURSE_EXP * 100));
-
-    public static string Display(SurvivalEntry entry) =>
-        string.IsNullOrEmpty(entry.Nickname) ? Utils.L.F("web.arena.trainer", entry.Tag) : entry.Nickname;
 
     // 강화 아이콘 (게임 화면 왼쪽 아래도 같은 그림 문자를 씁니다)
     public static string PassiveIcon(string? name) => name switch

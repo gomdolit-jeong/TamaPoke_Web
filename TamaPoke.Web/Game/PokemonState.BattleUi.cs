@@ -363,6 +363,7 @@ public sealed partial class PokemonState
     // 가방에서 아이템 쓰기. 체력이 가득 차 있으면 턴도 아이템도 쓰지 않습니다.
     public async Task UseBattleItemAsync(ItemDefinition item)
     {
+        IsBattleInventoryOpen = false; // 가방이 안내 글을 가리므로, 못 쓰는 때에도 닫고 이유를 보여 줍니다.
         if (IsArenaBattle)
         {
             BattleMessage = L.T("web.arena.noItems");
@@ -382,7 +383,6 @@ public sealed partial class PokemonState
                 BattleMessage = L.T("battle.noBallInGym");
                 return;
             }
-            IsBattleInventoryOpen = false;
             await ThrowBallAsync();
             return;
         }
@@ -393,7 +393,6 @@ public sealed partial class PokemonState
             return;
         }
 
-        IsBattleInventoryOpen = false;
         UseUpItem(item.Id);
         MarkBattleAttended();
         IsPlayerTurn = false;
@@ -525,6 +524,7 @@ public sealed partial class PokemonState
                 BattleMessage = L.T("web.arena.won");
                 await Task.Delay(2000);
                 await ShowArenaResultAsync(won: true);
+                await GiveArenaPrizeAsync();
             }
             else
             {
@@ -578,7 +578,7 @@ public sealed partial class PokemonState
             await Task.Delay(2000);
         }
 
-        if (Random.Shared.Next(100) < WILD_SHARD_CHANCE && GiveMegaShards(1) is { } shardMessage)
+        if (Random.Shared.Next(100) < WILD_SHARD_CHANCE && GiveDailyShard(WILD) is { } shardMessage)
         {
             BattleMessage = shardMessage;
             await Task.Delay(2000);

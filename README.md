@@ -15,7 +15,9 @@ Windows 데스크톱 펫 [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPok
 - **미니게임:** 공놀이, 받기, 기억력, 청소 게임이 있습니다.
 - **배틀과 포획:** 야생 포켓몬과 턴제 배틀을 하고, 잡아서 최대 6마리 파티를 꾸립니다.
 - **체육관 64곳:** 지방별 관장에게 도전해 배지를 모읍니다.
-- **트레이너 대전:** 구글로 로그인하면 다른 사람이 등록한 포켓몬과 각자 키운 레벨 그대로(최대 100) 싸우고, 주간 순위표에서 점수를 겨룹니다. 상대 포켓몬은 컴퓨터가 조종합니다.
+- **트레이너 대전:** 구글로 로그인하면 다른 사람이 등록한 포켓몬과 각자 키운 레벨 그대로(최대 100) 싸우고, 주간 순위표에서 점수를 겨룹니다. 상대 포켓몬은 컴퓨터가 조종합니다. 컴퓨터 트레이너 8명도 있어서 다른 사람이 없어도 할 수 있습니다.
+- **서바이벌과 디펜스:** 몰려오는 포켓몬 사이에서 버티는 서바이벌과, 길목에 포켓몬을 놓아 웨이브를 막는 로그라이크 디펜스가 있습니다.
+- **순위와 등급:** 대전, 서바이벌, 디펜스마다 이번 주와 역대 순위표가 있습니다. 점수에 따라 몬스터볼급부터 마스터볼급까지 테두리가 바뀌고, 한 주에 등급마다 한 번 보상을 받습니다.
 - **메가진화:** 배지 8개로 메가링을 얻고, 메가스톤 조각을 모아 전투에서 메가진화합니다.
 - **2.5D 산책:** 파티 포켓몬이 들판을 돌아다니고 풀숲에서 아이템을 찾아옵니다. 화면을 돌리고 확대하고 옮길 수 있습니다.
 - **이로치와 특수 폼:** 색이 다른 포켓몬과 지방 폼이 나옵니다.
@@ -32,7 +34,7 @@ Windows 데스크톱 펫 [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPok
 - [GitHub Pages](https://pages.github.com/)와 GitHub Actions 자동 배포
 - [Firebase](https://firebase.google.com/) Authentication, Cloud Firestore (구글 로그인 세이브)
 
-`cloud.js`의 Firebase `apiKey`는 웹 앱에 원래 공개되는 식별값입니다. 세이브는 Firestore 보안 규칙으로 보호하여 본인 계정의 문서만 읽고 쓸 수 있습니다. 대전과 서바이벌 순위표는 시작 화면에 보여 주려고 로그인하지 않아도 읽을 수 있고(한 번에 100명까지), 쓰기는 본인 기록만 되며 점수 변화 폭도 규칙에서 확인합니다. 규칙 전체는 [`firestore.rules`](./firestore.rules)에 있고, Firebase 콘솔에 붙여 넣어 게시합니다.
+`cloud.js`의 Firebase `apiKey`는 웹 앱에 원래 공개되는 식별값입니다. 세이브는 Firestore 보안 규칙으로 보호하여 본인 계정의 문서만 읽고 쓸 수 있습니다. 대전, 서바이벌, 디펜스 순위표는 시작 화면에 보여 주려고 로그인하지 않아도 읽을 수 있고(한 번에 100명까지), 쓰기는 본인 기록만 되며 점수 변화 폭과 점수 계산도 규칙에서 확인합니다. 규칙 전체는 [`firestore.rules`](./firestore.rules)에 있고, Firebase 콘솔에 붙여 넣어 게시합니다.
 
 ## 개발
 
@@ -76,7 +78,7 @@ python tools/make_walk_bg.py                                       # 산책 풀�
 
 - **Sprites:** [PMDCollab/SpriteCollab](https://github.com/PMDCollab/SpriteCollab) 기여자들의 작업물이며, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)에 따라 비상업적 목적으로만 사용합니다.
 - **Game Data:** 포켓몬 이름, 종족값, 진화, 기술, 메가진화 데이터는 [PokéAPI](https://pokeapi.co/) ([PokeAPI/api-data](https://github.com/PokeAPI/api-data), BSD-3-Clause)를 바탕으로 만들었습니다.
-- **Badge Images:** 공식 배지 디자인(The Pokémon Company / Nintendo / Game Freak)을 바탕으로 이 프로젝트용으로 만든 32×32 도트 그림입니다.
+- **Badge Images:** 공식 배지 디자인(The Pokémon Company / Nintendo / Game Freak)을 바탕으로 이 프로젝트용으로 직접 그린 32×32 도트 그림입니다. (`tools/badges.txt`)
 - **Survival Moves:** `TamaPoke.Web/wwwroot/data/survival_moves.json`(포켓몬마다 자주 쓰는 기술)은 Pokémon Showdown 랜덤 배틀 세트를 모은 [pkmn/randbats](https://github.com/pkmn/randbats)를 `tools/make_survival_moves.py`로 정리했습니다. Copyright (c) 2020-2024 pkmn contributors, [MIT License](./TamaPoke.Web/wwwroot/data/survival_moves.LICENSE.txt).
 - **Abilities:** `TamaPoke.Web/wwwroot/data/abilities.json`(포켓몬별 특성과 특성 이름)은 [PokeAPI](https://github.com/PokeAPI/pokeapi) 데이터(BSD-3-Clause)를 `tools/make_ability_data.py`로 정리했습니다. 서바이벌에서 특성 효과에 씁니다.
 

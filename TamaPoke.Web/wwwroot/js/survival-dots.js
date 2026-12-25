@@ -26,7 +26,7 @@ export function frame(name, step, type, r, angle = 0, union = false) {
     const a = turn * Math.PI * 2 / TURNS, p = paletteOf(fx.type ?? type);
     board.clear();
     board.pal = p;
-    fx.draw(board, (step + 0.5) / fx.n, { x: HALF, y: HALF, r: size, a, ux: Math.cos(a), uy: Math.sin(a), p, type: fx.type ?? type });
+    fx.draw(board, (step + 0.5) / fx.n, { x: HALF, y: HALF, r: size, a, ux: Math.cos(a), uy: Math.sin(a), p, colors: paletteOf, type: fx.type ?? type });
     const made = cut(union);
     if (cachedDots > MAX_CACHED) { cache = new Map(); cachedDots = 0; }
     cache.set(key, made);

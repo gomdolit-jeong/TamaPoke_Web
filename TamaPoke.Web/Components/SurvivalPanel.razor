@@ -22,18 +22,24 @@
 
     @if (!Pet.IsEgg)
     {
+        @* 역대 순위를 보는 동안은 역대 기록 *@
+        bool isAllTime = _showRanking && _allTime is not null;
+        var mine = isAllTime ? _allTime : _board;
         <div class="arena-me">
-            <span>@(MyWeekly is { } week ? string.Format(Loc.T("web.survival.me"), SurvivalRules.RecordText(week.TimeSec, week.Kills)) : Loc.T("web.survival.me.none"))</span>
-            @if (_showRanking && _board?.MyRank is not null)
+            <span>@(mine?.Me is { } me ? string.Format(Loc.T(isAllTime ? "web.rank.me.all" : "web.survival.me"), SurvivalRules.RecordText(me)) : Loc.T(isAllTime ? "web.rank.me.all.none" : "web.survival.me.none"))</span>
+            @if (_showRanking && mine?.MyRank is not null)
             {
                 <button type="button" class="arena-jump" @onclick="JumpToMeAsync">@Loc.T("web.arena.jump")</button>
             }
-            <span class="arena-rank">@(_board?.MyRank is int rank ? string.Format(Loc.T("web.arena.rank"), rank) : Loc.T("web.arena.unranked"))</span>
+            <span class="arena-rank">@(mine?.MyRank is int rank ? string.Format(Loc.T("web.arena.rank"), rank) : Loc.T("web.arena.unranked"))</span>
         </div>
     }
 
-    <div class="arena-body">
-        <p class="party-note">@SeasonText</p>
+    <div class="arena-body" @key="_showRanking">
+        @if (!_showRanking)
+        {
+            <p class="party-note">@ArenaRules.SeasonText</p>
+        }
 
         @if (Pet.IsEgg)
         {
@@ -44,19 +50,11 @@
             @if (!IsSignedIn && !IsDebugBuild)
             {
                 <p class="arena-message">@Loc.T("web.survival.signIn")</p>
+                <TierBar Pet="Pet" Game="@RankTiers.SURVIVAL" Need="NeedText" NeedNote="@NeedNote" />
             }
             else if (_isLoading)
             {
-                <p class="arena-message" role="status">@Loc.T("web.arena.loading")</p>
-            }
-            else if (_board is null)
-            {
-                <p class="arena-message is-warning" role="alert">@Loc.T("web.arena.failed")</p>
-                <button type="button" class="arena-random" @onclick="LoadAsync">@Loc.T("web.arena.retry")</button>
-            }
-            else if (_board.Top.Count == 0)
-            {
-                <p class="arena-message">@Loc.T("web.survival.empty")</p>
+                <p class="arena-message" role="status">@Loc.T("web.loading")</p>
             }
             else
             {
@@ -64,16 +62,20 @@
                 {
                     <p class="arena-message is-warning">@Loc.T("web.arena.sample")</p>
                 }
-                <ol class="arena-list">
-                    @for (int i = 0; i < _board.Top.Count; i++)
-                    {
-                        @RankRow(_board.Top[i], i + 1)
-                    }
-                </ol>
+                <RankList TEntry="SurvivalEntry" Pet="Pet" Game="@RankTiers.SURVIVAL" Weekly="_board" OnRetryWeekly="LoadAsync" LoadAllTime="LoadAllTimeAsync" LoadChampion="LoadChampionAsync"
+                          OnAllTime="board => _allTime = board" Need="NeedText" NeedNote="@NeedNote" Record="SurvivalRules.RecordText">
+                    <Row>
+                        <RankRow Game="@RankTiers.SURVIVAL" Entry="context.Entry" Place="context.Place" IsMe="context.IsMe"
+                                 Record="@TimeText(context.Entry)" Detail="@SurvivalRules.KillsText(context.Entry)">
+                            @RankDetail(context.Entry)
+                        </RankRow>
+                    </Row>
+                </RankList>
             }
         }
         else
         {
+            <p class="today-note">@Pet.DailyFirstText(RankTiers.SURVIVAL)</p>
             <div class="survival-best-box">
                 <span>@Loc.T("web.survival.allTimeBest")</span>
                 <strong>@(Pet.SurvivalBestScore > 0 ? SurvivalRules.RecordText(Pet.SurvivalBestTime, Pet.SurvivalBestKills) : "-")</strong>
@@ -111,7 +113,7 @@
             @if (Selected is { } pick)
             {
                 <div class="survival-pick">
-                    <PortraitImage SpritePath="@pick.SpritePath" FallbackPath="@($"{pick.SpeciesId:D4}")" Emotion="Determined" Size="64" />
+                    <PortraitImage SpritePath="@pick.SpritePath" FallbackPath="@($"{pick.SpeciesId:D4}")" Emotion="Determined" Size="80" />
                     <div class="survival-pick-info">
                         <strong>@((pick.Shiny ? "✨" : "") + Dex.GetName(pick.SpeciesId, Loc.Language))</strong>
                         <dl class="survival-pick-stats">
@@ -230,18 +232,29 @@
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<int> OnStart { get; set; }
 
-    private SurvivalBoard? _board;
+    private RankBoard<SurvivalEntry>? _board;
+    private RankBoard<SurvivalEntry>? _allTime; // 역대 순위를 보는 동안만
     private bool _isLoading;
     private bool _showRanking;
     private bool _loaded;
 
     private bool IsSignedIn => CloudSave.IsSignedIn && CloudSave.IsAccountReady;
 
+    private int Curse => Math.Clamp(Pet.SurvivalCurse, 0, SurvivalRules.MAX_CURSE);
+
+    // 고른 저주로 등급에 닿는 시간 (버틴 초 × (5 + 저주)가 기준)
+    private string NeedText(RankTier tier) =>
+        SurvivalRules.Clock((int)Math.Ceiling((double)RankTiers.CutOf(RankTiers.SURVIVAL, tier) / SurvivalRules.TierValue(1, Curse)));
+
+    private string NeedNote => string.Format(Loc.T("web.tier.need.curse"), Curse);
+
+    private static string TimeText(SurvivalEntry entry) => (entry.TimeSec > SurvivalRules.RUN_SECONDS ? "♾ " : "") + SurvivalRules.Clock(entry.TimeSec);
+
     private string CurseText
     {
         get
         {
-            int curse = Math.Clamp(Pet.SurvivalCurse, 0, SurvivalRules.MAX_CURSE);
+            int curse = Curse;
             if (curse == 0) return Loc.T("web.survival.curse.none");
             var (hp, spawn, damage, exp) = SurvivalRules.CursePercents(curse);
             return string.Format(Loc.T("web.survival.curse.desc"), hp, spawn, damage, exp, curse, SurvivalRules.RankBonusPercent(curse));
@@ -291,16 +304,6 @@
             return _pick;
         }
     }
-    private SurvivalEntry? MyWeekly => _board?.Me;
-
-    private string SeasonText
-    {
-        get
-        {
-            var (start, end) = ArenaRules.SeasonRange(DateTime.UtcNow);
-            return string.Format(Loc.T("web.arena.season"), start.ToString("M/d"), end.ToString("M/d"));
-        }
-    }
 
     protected override Task OnInitializedAsync()
     {
@@ -327,43 +330,39 @@
         }
         _isLoading = true;
         StateHasChanged();
-        _board = await Survival.LoadAsync();
+        _board = await Survival.Ranks.LoadAsync(ArenaRules.ThisWeek);
         _loaded = _board is not null;
         _isLoading = false;
     }
 
     private async Task JumpToMeAsync() => await JS.InvokeVoidAsync("tamaPoke.scrollToElement", ".arena-row.is-me");
 
-    private RenderFragment RankRow(SurvivalEntry entry, int place)
-    {
-        bool isMe = entry.Uid == _board?.Me?.Uid && entry.Uid is not null;
-        string placeText = place switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", _ => place.ToString() };
-        return @<li class="arena-row @(isMe ? "is-me" : "")">
-            <span class="arena-place">@placeText</span>
-            <span class="party-sprite"><PortraitImage SpritePath="@Dex.SpritePath(entry.SpeciesId, entry.Form)" FallbackPath="@($"{entry.SpeciesId:D4}")" /></span>
-            <span class="party-info">
-                <span class="party-name">@SurvivalRules.Display(entry) <small class="arena-tag">@entry.Tag</small></span>
-                <span class="party-level">@($"{(entry.Shiny ? "✨" : "")}{Dex.GetName(entry.SpeciesId, Loc.Language)} Lv.{entry.Level}")</span>
-                @if (entry.Cleared)
+    // 역대 기록이 아직 없으면, 예전에 한 적이 있는 사람만 지난 몇 주의 기록에서 찾습니다.
+    private async Task<RankBoard<SurvivalEntry>?> LoadAllTimeAsync() =>
+        IsSignedIn ? await Survival.Ranks.LoadAllTimeAsync(_board?.Me, searchPast: Pet.SurvivalBestScore > 0) : SampleBoard();
+
+    private async Task<SurvivalEntry?> LoadChampionAsync() =>
+        IsSignedIn ? (await Survival.Ranks.LoadTopAsync(ArenaRules.LastWeek, 1))?.FirstOrDefault() : _board?.Top.FirstOrDefault();
+
+    // 순위표 한 줄의 설명: 포켓몬, 클리어, 그 판에서 쓴 기술 (데미지가 많은 순서)
+    private RenderFragment RankDetail(SurvivalEntry entry) => @<text>
+        <span class="party-level">@($"{(entry.Shiny ? "✨" : "")}{Dex.GetName(entry.SpeciesId, Loc.Language)} Lv.{entry.Level}")</span>
+        @if (entry.Cleared)
+        {
+            <span class="party-level">🏆 @Loc.T("web.survival.clearedShort")</span>
+        }
+        @if (entry.Moves.Length > 0)
+        {
+            <span class="survival-rank-moves">
+                @for (int i = 0; i < entry.Moves.Length; i++)
                 {
-                    <span class="party-level">🏆 @Loc.T("web.survival.clearedShort")</span>
-                }
-                @if (entry.Moves.Length > 0)
-                {
-                    @* 그 판에서 쓴 기술 (데미지가 많은 순서) *@
-                    <span class="survival-rank-moves">
-                        @for (int i = 0; i < entry.Moves.Length; i++)
-                        {
-                            if (Skills.GetSkill(entry.Moves[i]) is not { } skill) continue;
-                            int level = i < entry.MoveLevels.Length ? entry.MoveLevels[i] : 1;
-                            <span class="survival-rank-move" style="--move-color:@SurvivalRules.ColorFor(skill.Type)">@skill.Name<small>@level</small></span>
-                        }
-                    </span>
+                    if (Skills.GetSkill(entry.Moves[i]) is not { } skill) continue;
+                    int level = i < entry.MoveLevels.Length ? entry.MoveLevels[i] : 1;
+                    <span class="survival-rank-move" style="--move-color:@SurvivalRules.ColorFor(skill.Type)">@skill.Name<small>@level</small></span>
                 }
             </span>
-            <span class="arena-score">@(entry.TimeSec > SurvivalRules.RUN_SECONDS ? "♾ " : "")@SurvivalRules.Clock(entry.TimeSec)<small>KO @entry.Kills@(entry.Curse > 0 ? $" · ☠{entry.Curse}" : "")</small></span>
-        </li>;
-    }
+        }
+    </text>;
 
 #if DEBUG
     private static bool IsDebugBuild => true;
@@ -399,5 +398,5 @@
 #endif
 
     // 로컬 테스트(디버그 빌드): 로그인 없이 가짜 트레이너로 랭킹 화면을 미리 봅니다. (SurvivalService.SampleBoard)
-    private SurvivalBoard? SampleBoard() => Survival.SampleBoard();
+    private RankBoard<SurvivalEntry>? SampleBoard() => Survival.SampleBoard();
 }

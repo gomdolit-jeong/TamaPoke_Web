@@ -660,6 +660,7 @@ public sealed partial class PokemonState
 
         PlaySound?.Invoke(SoundEffects.Medal);
         IsFeedMenuOpen = false;
+        IsPlayMenuOpen = false;
         IsEvolutionPostponed = false;
         ResetPosition();
         EvolvedFromSpeciesId = SpeciesId;
@@ -701,7 +702,7 @@ public sealed partial class PokemonState
 
     public void StartRelease()
     {
-        if (IsEgg || IsCeremony) return;
+        if (IsEgg || IsCeremony || IsBattleOpen || IsAnyMiniGameOpen) return;
         PlaySound?.Invoke(SoundEffects.Deny);
         StartEnding(CEREMONY_RELEASE);
     }
@@ -721,6 +722,7 @@ public sealed partial class PokemonState
     private void StartEnding(int ceremony)
     {
         IsFeedMenuOpen = false;
+        IsPlayMenuOpen = false;
         IsSleeping = false;
         ResetPosition();
         LastEnd = ceremony;

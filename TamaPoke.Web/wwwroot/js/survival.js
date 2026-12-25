@@ -49,16 +49,17 @@ const OPENING_SIZE = 12; // 시작하자마자 화면 안에 나와 있는 약�
 const OPENING_MIN_DISTANCE = 160; // 시작 무리는 적어도 이만큼 떨어져 있습니다.
 const OPENING_RATE = 3;   // 처음 30초쯤은 초당 이만큼은 나옵니다.
 const FREEZE_SECONDS = 4;
-const ITEM_ICONS = { magnet: "🧲", ice: "❄️", bomb: "💥" };
+const ITEM_KINDS = new Set(["magnet", "ice", "bomb"]);
 // 사탕은 바로 옆(이 거리 안)에 떨어지면 따로 생기지 않고 그 사탕에 더해집니다. (적이 몰린 곳에서 바닥이 사탕으로 덮이지 않도록)
 const CANDY_MERGE_RADIUS = 22;
 const MAX_CANDIES = 150; // 그래도 이만큼 넘게 깔리면, 나에게서 가장 먼 사탕을 그 옆 사탕에 합칩니다.
-// 사탕은 담긴 양에 따라 3단계로 커지고 색이 바뀝니다. (from: 이 값부터 그 단계, size 0은 양에 따라 작게)
+// 사탕은 담긴 양에 따라 3단계로 커지고 색이 바뀝니다. (from: 이 값부터 그 단계, body·wrap: 몸통 지름과 포장지 폭(점), tint: 지도에 찍는 색, glow: 둘레의 빛)
 const CANDY_STAGES = [
-    { from: 0, size: 0, tint: null, glow: null },                   // 1단계: 원래 분홍 사탕
-    { from: 20, size: 15, tint: "#4aa8ff", glow: "110 180 255" },  // 2단계: 파랑, 빛나는 고리
-    { from: 60, size: 20, tint: "#ffd23c", glow: "255 240 150" },  // 3단계: 금색, 반짝임
+    { from: 0, kind: "pink" },                                                      // 1단계: 분홍 사탕 (크기는 CANDY_SIZES)
+    { from: 20, kind: "blue", body: 9, wrap: 3, tint: "#4aa8ff", glow: "#6eb4ff" },  // 2단계: 파랑, 빛나는 고리
+    { from: 60, kind: "gold", body: 13, wrap: 3, tint: "#ffd23c", glow: "#fff096" }, // 3단계: 금색, 반짝임
 ];
+const CANDY_SIZES = [[10, 9, 2], [3, 6, 2], [2, 5, 2], [0, 5, 1]]; // 분홍 사탕의 크기: [이 값부터, 몸통 지름, 포장지 폭]
 function candyStage(value) {
     let stage = 0;
     while (stage + 1 < CANDY_STAGES.length && value >= CANDY_STAGES[stage + 1].from) stage++;
@@ -240,6 +241,23 @@ function makeSprite(data, image) {
     return { image, fw: data.fw, fh: data.fh, cols: data.cols, rows: data.rows, durations, total: durations.reduce((a, b) => a + b, 0) };
 }
 
+// 머리 위의 빈 줄 수 (뛰어오르는 장면도 있으므로 모든 장면의 평균). 체력 막대를 머리 바로 위에 놓을 때 씁니다.
+function emptyTop(sprite) {
+    if (sprite.emptyTop != null) return sprite.emptyTop;
+    const canvas = document.createElement("canvas"), w = canvas.width = sprite.image.width;
+    canvas.height = sprite.image.height;
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    g.drawImage(sprite.image, 0, 0);
+    const px = g.getImageData(0, 0, w, canvas.height).data, tops = {}; // 장면 → 맨 위에 찍힌 줄
+    for (let i = 3; i < px.length; i += 4) {
+        if (px[i] < 16) continue;
+        const x = (i >> 2) % w, y = Math.floor((i >> 2) / w);
+        tops[`${Math.floor(x / sprite.fw)},${Math.floor(y / sprite.fh)}`] ??= y % sprite.fh; // 위에서부터 훑으므로 처음 만난 줄이 맨 위
+    }
+    const all = Object.values(tops);
+    return (sprite.emptyTop = Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)));
+}
+
 function frameAt(sprite, ms) {
     let t = ms % sprite.total;
     for (let i = 0; i < sprite.durations.length; i++) {
@@ -253,6 +271,9 @@ function rowFor(dx, dy) {
     const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
     return SECTOR_TO_ROW[(sector + 8) % 8];
 }
+
+// 배율을 가까운 정수로. 비율로 더 가까운 쪽을 고릅니다: 1.4배 → 1, 1.5배 → 2 (defense.js와 같음)
+const wholeScale = (v) => { const n = Math.max(1, Math.floor(v)); return v * v >= n * (n + 1) ? n + 1 : n; };
 
 // 같은 칸에는 늘 같은 소품이 나오도록 좌표로 정하는 난수
 function hash(x, y, salt) {
@@ -270,6 +291,9 @@ function pickWeighted(items, weightOf) {
     }
     return items[items.length - 1];
 }
+
+// 누른 키 이름. 한글 입력 상태에서는 글자가 "ㅇ"처럼 와서, 영문이 아니면 자판 자리로 봅니다. (WASD, P)
+const keyOf = (e) => /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(e.key) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
 
 class Game {
     constructor(canvas, setup, dotnet) {
@@ -310,7 +334,7 @@ class Game {
             })());
         }
 
-        const files = new Set(["ui/icon_candy.png", "ui/icon_berry_red.png", "ui/icon_ball.png", "ui/held_items.png"]);
+        const files = new Set(["ui/icon_berry_red.png", "ui/icon_ball.png", "ui/held_items.png"]);
         for (const weapon of setup.weapons) files.add(`ui/fx_shot_${weapon.type}.png`);
         for (const name of new Set(DECOR)) files.add(`walk/${name}.png`);
         for (const file of files) jobs.push(loadImage(file).then(image => { this.images[file] = image; }));
@@ -320,6 +344,8 @@ class Game {
         for (const job of jobs) job.then(() => this.reportLoad("images", 80 * ++loaded / jobs.length));
         await Promise.all(jobs);
         this.reportLoad("effects", 80);
+        this.tiles = await import(`./field-dots.js${new URL(import.meta.url).search}`); // 떨어진 물건과 그림자 (이 파일과 같은 버전 꼬리 ?v=)
+        this.arts = new Map(); // 모아 둔 도트 그림 (dotArt)
         await this.loadDots();
         this.reportLoad("effects", 100);
         this.groundPattern = this.makeGroundPattern();
@@ -381,7 +407,6 @@ class Game {
         this.gems = [];
         this.shots = [];
         this.effects = [];
-        this.novaTints = {};
         this.numbers = [];
         this.time = 0;
         this.kills = 0;
@@ -423,8 +448,8 @@ class Game {
         this.listen(document, "visibilitychange", () => { if (document.hidden) this.setPaused(true, true); });
         this.listen(this.canvas, "pointerdown", (e) => this.onPointerDown(e));
         this.listen(this.canvas, "pointermove", (e) => this.onPointerMove(e));
-        this.listen(this.canvas, "pointerup", () => { this.stick = null; });
-        this.listen(this.canvas, "pointercancel", () => { this.stick = null; });
+        this.listen(this.canvas, "pointerup", (e) => this.onPointerUp(e));
+        this.listen(this.canvas, "pointercancel", (e) => this.onPointerUp(e));
         this.listen(this.canvas, "contextmenu", (e) => e.preventDefault());
 
         this.running = true;
@@ -461,6 +486,10 @@ class Game {
         this.canvas.height = Math.round(this.viewH * this.dpr);
         // 화면이 작아도 주변이 충분히 보이도록 배율을 정합니다.
         this.scale = Math.min(2.6, Math.max(1.2, Math.min(this.viewW, this.viewH) / 300));
+        // 보통 모니터에서는 한 점이 화면 픽셀 몇 개에 딱 떨어지게 맞춥니다. (2.13배나 2.6배면 점마다 크기가 달라 그림이 일그러져 보임)
+        // 휴대폰처럼 촘촘한 화면은 티가 나지 않으므로, 보이는 넓이가 달라지지 않게 그대로 둡니다.
+        this.whole = this.dpr < 2;
+        if (this.whole) this.scale = wholeScale(this.scale * this.dpr) / this.dpr;
         this.halfW = this.viewW / 2 / this.scale;
         this.halfH = this.viewH / 2 / this.scale;
     }
@@ -468,7 +497,7 @@ class Game {
     // --- 입력 ---
 
     onKey(e, down) {
-        const key = e.key.toLowerCase();
+        const key = keyOf(e);
         if (down && (key === "escape" || key === "p")) {
             if (!this.awaitingChoice && !this.finished) this.setPaused(!this.paused, true);
             e.preventDefault();
@@ -480,17 +509,21 @@ class Game {
         }
     }
 
-    // 누른 곳을 중심으로 끄는 방향으로 움직이는 가상 조이스틱 (마우스도 같음)
+    // 누른 곳을 중심으로 끄는 방향으로 움직이는 가상 조이스틱 (마우스도 같음). 먼저 댄 손가락만 따라가고, 다른 손가락은 무시합니다.
     onPointerDown(e) {
-        if (this.finished) return;
+        if (this.finished || (this.stick && !e.isPrimary)) return;
         this.canvas.setPointerCapture?.(e.pointerId);
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left, y = e.clientY - rect.top;
-        this.stick = { ox: x, oy: y, x, y };
+        this.stick = { id: e.pointerId, ox: x, oy: y, x, y };
+    }
+
+    onPointerUp(e) {
+        if (this.stick?.id === e.pointerId) this.stick = null;
     }
 
     onPointerMove(e) {
-        if (!this.stick) return;
+        if (this.stick?.id !== e.pointerId) return;
         const rect = this.canvas.getBoundingClientRect();
         this.stick.x = e.clientX - rect.left;
         this.stick.y = e.clientY - rect.top;
@@ -1589,23 +1622,6 @@ class Game {
         }
     }
 
-    // 사탕 그림의 밝기는 그대로 두고 색만 바꾼 사본 (큰 사탕 단계별 색)
-    candyTint(base, color) {
-        const key = `candy|${color}`;
-        if (this.novaTints[key]) return this.novaTints[key];
-        const canvas = document.createElement("canvas");
-        canvas.width = base.width;
-        canvas.height = base.height;
-        const g = canvas.getContext("2d");
-        g.drawImage(base, 0, 0);
-        g.globalCompositeOperation = "color";
-        g.fillStyle = color;
-        g.fillRect(0, 0, canvas.width, canvas.height);
-        g.globalCompositeOperation = "destination-in";
-        g.drawImage(base, 0, 0);
-        return (this.novaTints[key] = canvas);
-    }
-
     addNumber(x, y, value, color, big = false) {
         if (this.numbers.length >= MAX_NUMBERS) this.numbers.shift();
         this.numbers.push({ x: x + (Math.random() - 0.5) * 6, y, value, color, big, life: big ? 0.8 : 0.6 });
@@ -1895,29 +1911,29 @@ class Game {
         ctx.fillStyle = `rgb(10 12 30 / ${Math.round(Math.min(1, ev.t / 0.35) * 62)}%)`;
         ctx.fillRect(left, top, width, height);
 
-        // 빛줄기와 빛무리
-        const glow = 26 + 34 * t;
-        const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glow);
+        // 빛줄기와 빛무리: 한 점 = 게임 좌표 1인 작은 판에 그려서 포켓몬과 같은 점으로 보이게 합니다.
+        const rays = 10, reach = Math.round(60 + 140 * t), glow = 26 + 34 * t;
+        const sheet = this.lightCanvas ??= document.createElement("canvas"), light = sheet.getContext("2d");
+        sheet.width = sheet.height = reach * 2; // 크기를 정하면 지워집니다.
+        light.translate(reach, reach);
+        const gradient = light.createRadialGradient(0, 0, 0, 0, 0, glow);
         gradient.addColorStop(0, "rgb(255 210 110 / 40%)");
         gradient.addColorStop(1, "rgb(255 210 110 / 0%)");
-        ctx.fillStyle = gradient;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, glow, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(ev.t * 0.8);
-        ctx.fillStyle = `rgb(255 235 160 / ${Math.round(8 + 18 * t)}%)`;
-        const rays = 10, reach = 60 + 140 * t;
+        light.fillStyle = gradient;
+        light.beginPath();
+        light.arc(0, 0, glow, 0, Math.PI * 2);
+        light.fill();
+        light.rotate(ev.t * 0.8);
+        light.fillStyle = `rgb(255 235 160 / ${Math.round(8 + 18 * t)}%)`;
         for (let i = 0; i < rays; i++) {
             const a = i / rays * Math.PI * 2;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a - 0.09) * reach, Math.sin(a - 0.09) * reach);
-            ctx.lineTo(Math.cos(a + 0.09) * reach, Math.sin(a + 0.09) * reach);
-            ctx.fill();
+            light.beginPath();
+            light.moveTo(0, 0);
+            light.lineTo(Math.cos(a - 0.09) * reach, Math.sin(a - 0.09) * reach);
+            light.lineTo(Math.cos(a + 0.09) * reach, Math.sin(a + 0.09) * reach);
+            light.fill();
         }
-        ctx.restore();
+        ctx.drawImage(sheet, this.snap(p.x) - reach, this.snap(p.y) - reach);
 
         // 원래 모습 ↔ 진화한 모습 (처음엔 느리게, 끝으로 갈수록 빠르게)
         const flips = Math.floor(18 * t * t);
@@ -1930,7 +1946,7 @@ class Game {
         for (let i = 0; i < 14; i++) {
             const a = i * 2.39996 + ev.t * 1.5;
             const r = (1 - ((ev.t * 0.9 + i * 0.137) % 1)) * 70;
-            ctx.fillRect(Math.round(p.x + Math.cos(a) * r) - 1, Math.round(p.y + Math.sin(a) * r * 0.8) - 1, 2, 2);
+            ctx.fillRect(this.snap(p.x + Math.cos(a) * r) - 1, this.snap(p.y + Math.sin(a) * r * 0.8) - 1, 2, 2);
         }
 
         // 끝날 때 하얗게 번쩍
@@ -1956,11 +1972,11 @@ class Game {
         c.globalCompositeOperation = "source-atop";
         c.fillStyle = "#ffffff";
         c.fillRect(0, 0, sprite.fw, sprite.fh);
-        this.ctx.drawImage(canvas, Math.round(x - sprite.fw / 2), Math.round(y - sprite.fh / 2));
+        this.ctx.drawImage(canvas, this.snap(x - sprite.fw / 2), this.snap(y - sprite.fh / 2));
     }
 
     drawDecor(left, top, width, height) {
-        const ctx = this.ctx;
+        const ctx = this.ctx, s = this.scale * this.dpr, k = Math.max(1, Math.round(s * 0.6)) / s; // k: 소품 그림 배율 (한 점이 화면 픽셀에 딱 떨어지게)
         const x0 = Math.floor(left / DECOR_CHUNK), x1 = Math.floor((left + width) / DECOR_CHUNK);
         const y0 = Math.floor((top - 40) / DECOR_CHUNK), y1 = Math.floor((top + height + 40) / DECOR_CHUNK);
         for (let cx = x0; cx <= x1; cx++) {
@@ -1971,73 +1987,77 @@ class Game {
                     const image = this.images[`walk/${name}.png`];
                     if (!image) continue;
                     const x = (cx + hash(cx, cy, 20 + i)) * DECOR_CHUNK, y = (cy + hash(cx, cy, 30 + i)) * DECOR_CHUNK;
-                    const w = image.width * 0.6, h = image.height * 0.6;
-                    ctx.drawImage(image, Math.round(x - w / 2), Math.round(y - h), w, h);
+                    const w = image.width * k, h = image.height * k;
+                    ctx.drawImage(image, this.snap(x - w / 2), this.snap(y - h), w, h);
                 }
             }
         }
+    }
+
+    // 게임 좌표를 화면 픽셀에 맞춥니다. (어중간한 자리에 그리면 점 가장자리가 번지거나 떨림)
+    snap(v) { const s = this.scale * this.dpr; return Math.round(v * s) / s; }
+
+    // 도트 그림(field-dots.js) 하나를 그립니다. 한 점 = 게임 좌표 1. 같은 그림은 한 번만 만들어 모아 둡니다. (x, y: 그림 가운데)
+    dotArt(key, make, x, y) {
+        let art = this.arts.get(key);
+        if (!art) this.arts.set(key, art = this.tiles.toCanvas(make(this.tiles)));
+        this.ctx.drawImage(art, this.snap(x - art.width / 2), this.snap(y - art.height / 2));
     }
 
     drawGems() {
-        const ctx = this.ctx;
-        const candy = this.images["ui/icon_candy.png"], berry = this.images["ui/icon_berry_red.png"], ball = this.images["ui/icon_ball.png"];
-        const bob = Math.sin(this.time * 6) * 1;
+        const berry = this.images["ui/icon_berry_red.png"], bob = Math.round(Math.sin(this.time * 6));
         for (const g of this.gems) {
-            if (g.kind === "berry" && berry) {
+            if (g.kind === "berry") {
                 if (this.berryLeft(g) < CURSE_RULES.berryBlink && Math.floor(this.time * 8) % 2) continue; // 곧 사라질 열매는 깜빡임
-                ctx.drawImage(berry, g.x - 5, g.y - 5 + bob, 10, 10);
+                if (berry) this.ctx.drawImage(berry, this.snap(g.x - 4.5), this.snap(g.y - 4.5 + bob));
             }
-            else if (g.kind === "chest" && ball) ctx.drawImage(ball, g.x - 9, g.y - 9 + bob, 18, 18);
-            else if (ITEM_ICONS[g.kind]) {
-                ctx.font = "12px sans-serif";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillStyle = "#ffffff";
-                ctx.fillText(ITEM_ICONS[g.kind], g.x, g.y + bob);
-            }
-            else if (candy && candyStage(g.value) > 0) {
-                // 많이 모인 사탕: 단계별로 커지고 색이 바뀝니다.
-                const index = candyStage(g.value), stage = CANDY_STAGES[index];
-                const pop = 1 + 0.5 * Math.max(0, 1 - (this.time - (g.grownAt ?? -9)) / 0.35);
-                const size = stage.size * pop, pulse = 1 + Math.sin(this.time * 5) * 0.12;
-                ctx.fillStyle = `rgb(${stage.glow} / 35%)`;
-                ctx.beginPath();
-                ctx.arc(g.x, g.y + bob, size * 0.68 * pulse, 0, Math.PI * 2);
-                ctx.fill();
-                const image = stage.tint ? this.candyTint(candy, stage.tint) : candy;
-                ctx.drawImage(image, g.x - size / 2, g.y - size / 2 + bob, size, size);
-                if (index === CANDY_STAGES.length - 1) {
-                    // 마지막 단계: 둘레를 도는 반짝임
-                    ctx.fillStyle = "#ffffff";
-                    for (let i = 0; i < 3; i++) {
-                        const angle = this.time * 2.5 + i * Math.PI * 2 / 3, twinkle = Math.sin(this.time * 9 + i * 2) > 0 ? 2 : 1;
-                        const sx = Math.round(g.x + Math.cos(angle) * size * 0.62), sy = Math.round(g.y + bob + Math.sin(angle) * size * 0.62);
-                        ctx.fillRect(sx - twinkle, sy, twinkle * 2, 1);
-                        ctx.fillRect(sx, sy - twinkle, 1, twinkle * 2);
-                    }
-                }
-            }
-            else if (candy) {
-                const pop = 1 + 0.3 * Math.max(0, 1 - (this.time - (g.bumpAt ?? -9)) / 0.2);
-                const size = (g.value >= 10 ? 13 : g.value >= 3 ? 10 : g.value >= 2 ? 8 : 7) * pop;
-                ctx.drawImage(candy, g.x - size / 2, g.y - size / 2 + bob, size, size);
-            }
+            else if (g.kind === "chest") this.dotArt("ball", (t) => t.ball(8), g.x, g.y + bob);
+            else if (ITEM_KINDS.has(g.kind)) this.dotArt(g.kind, (t) => t.item(g.kind), g.x, g.y + bob);
+            else this.drawCandy(g, bob);
         }
     }
 
-    drawShadow(x, y, width) {
+    // 사탕: 담긴 양에 따라 크기와 색이 다릅니다. 합쳐지면 살짝, 한 단계 커지면 톡 튀어 오릅니다.
+    drawCandy(g, bob) {
+        const index = candyStage(g.value), stage = CANDY_STAGES[index];
+        const [body, wrap] = index ? [stage.body, stage.wrap] : CANDY_SIZES.find(s => g.value >= s[0]).slice(1);
+        const hop = (from, seconds, height) => { const k = (this.time - (from ?? -9)) / seconds; return k < 1 ? Math.sin(k * Math.PI) * height : 0; };
+        const y = g.y + bob - Math.round(Math.max(hop(g.bumpAt, 0.2, 2), hop(g.grownAt, 0.35, 7)));
+        const half = body / 2 + wrap;
+        if (index) {
+            const r = Math.round(half + 2 + Math.sin(this.time * 5) * 1.4);
+            this.dotArt(`glow|${index}|${r}`, (t) => t.oval(r, r, stage.glow, 0.35), g.x, y);
+        }
+        this.dotArt(`candy|${body}|${wrap}|${stage.kind}`, (t) => t.candy(body, wrap, stage.kind, index > 0), g.x, y);
+        if (index < CANDY_STAGES.length - 1) return;
+        // 마지막 단계: 둘레를 도는 반짝임
         const ctx = this.ctx;
-        ctx.fillStyle = "rgb(0 0 0 / 22%)";
-        ctx.beginPath();
-        ctx.ellipse(x, y, width / 2, width / 6, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        for (let i = 0; i < 3; i++) {
+            const angle = this.time * 2.5 + i * Math.PI * 2 / 3, twinkle = Math.sin(this.time * 9 + i * 2) > 0 ? 2 : 1;
+            const sx = this.snap(g.x + Math.cos(angle) * (half + 3)), sy = this.snap(y + Math.sin(angle) * (half + 3));
+            ctx.fillRect(sx - twinkle, sy, twinkle * 2 + 1, 1);
+            ctx.fillRect(sx, sy - twinkle, 1, twinkle * 2 + 1);
+        }
     }
 
+    drawShadow(x, y, width) { this.drawOval(x, y, width / 2, width / 6, "#000000", 0.22); }
+
+    // 한 가지 색으로 칠한 도트 타원
+    drawOval(x, y, rx, ry, color, alpha) {
+        rx = Math.max(1, Math.round(rx));
+        ry = Math.max(1, Math.round(ry));
+        this.dotArt(`oval|${rx}|${ry}|${color}|${alpha}`, (t) => t.oval(rx, ry, color, alpha), x, y);
+    }
+
+    // 화면에 그릴 크기. 큰 적(엘리트·보스)도 한 점이 화면 픽셀에 딱 떨어지게 맞춥니다.
+    drawnSize(size) { const s = this.scale * this.dpr; return this.whole ? wholeScale(size * s) / s : size; }
+
     drawSprite(sprite, x, y, row, ms, size, still) {
-        const frame = still ? 0 : frameAt(sprite, ms);
+        const frame = still ? 0 : frameAt(sprite, ms), k = this.drawnSize(size);
         const r = sprite.rows > row ? row : 0;
-        const w = sprite.fw * size, h = sprite.fh * size;
-        this.ctx.drawImage(sprite.image, frame * sprite.fw, r * sprite.fh, sprite.fw, sprite.fh, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+        const w = sprite.fw * k, h = sprite.fh * k;
+        this.ctx.drawImage(sprite.image, frame * sprite.fw, r * sprite.fh, sprite.fw, sprite.fh, this.snap(x - w / 2), this.snap(y - h / 2), w, h);
     }
 
     drawPlayer() {
@@ -2052,21 +2072,19 @@ class Game {
         ctx.globalAlpha = 1;
 
         // 체력 바
-        const barW = 26;
+        const barW = 26, bx = this.snap(p.x - barW / 2), by = this.snap(p.y + 13);
         ctx.fillStyle = "rgb(20 24 40 / 80%)";
-        ctx.fillRect(p.x - barW / 2 - 1, p.y + 12, barW + 2, 4);
+        ctx.fillRect(bx - 1, by - 1, barW + 2, 4);
         ctx.fillStyle = p.hp / p.maxHp > 0.3 ? "#5fe06b" : "#ff5a5a";
-        ctx.fillRect(p.x - barW / 2, p.y + 13, barW * Math.max(0, p.hp / p.maxHp), 2);
+        ctx.fillRect(bx, by, Math.ceil(barW * Math.max(0, p.hp / p.maxHp)), 2);
     }
 
     drawEnemy(e) {
         const ctx = this.ctx;
         const sprite = e.def.holder.sprite;
         if ((e.rank !== "normal" || e.rush) && !e.dying) {
-            ctx.fillStyle = e.rank === "boss" ? "rgb(255 60 60 / 22%)" : e.rush ? "rgb(255 120 30 / 30%)" : "rgb(255 200 60 / 22%)";
-            ctx.beginPath();
-            ctx.ellipse(e.x, e.y + 7 * e.size, 13 * e.size, 5 * e.size, 0, 0, Math.PI * 2);
-            ctx.fill();
+            const [color, alpha] = e.rank === "boss" ? ["#ff3c3c", 0.26] : e.rush ? ["#ff781e", 0.34] : ["#ffc83c", 0.3];
+            this.drawOval(e.x, e.y + 7 * e.size, 13 * e.size, 5 * e.size, color, alpha);
         }
         this.drawShadow(e.x, e.y + 7 * e.size, 16 * e.size);
         if (e.dying) ctx.globalAlpha = Math.max(0, e.dieMs / 220);
@@ -2079,19 +2097,15 @@ class Game {
             ctx.fillRect(e.x - 6, e.y - 6, 12, 12);
         }
         ctx.globalAlpha = 1;
-        if (frozen) {
-            ctx.fillStyle = "rgb(160 225 255 / 45%)";
-            ctx.beginPath();
-            ctx.ellipse(e.x, e.y, 9 * e.size, 11 * e.size, 0, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        if (frozen) this.drawOval(e.x, e.y, 9 * e.size, 11 * e.size, "#a0e1ff", 0.45);
 
         if (e.rank === "elite" && !e.dying) {
-            const barW = 22;
+            const barW = 22, k = this.drawnSize(e.size), head = sprite ? (sprite.fh / 2 - emptyTop(sprite)) * k : 12 * e.size;
+            const bx = this.snap(e.x - barW / 2), by = this.snap(e.y - head - 5);
             ctx.fillStyle = "rgb(20 24 40 / 80%)";
-            ctx.fillRect(e.x - barW / 2, e.y - 12 * e.size - 3, barW, 3);
+            ctx.fillRect(bx - 1, by - 1, barW + 2, 4);
             ctx.fillStyle = "#ffcf3f";
-            ctx.fillRect(e.x - barW / 2, e.y - 12 * e.size - 3, barW * Math.max(0, e.hp / e.maxHp), 3);
+            ctx.fillRect(bx, by, Math.ceil(barW * Math.max(0, e.hp / e.maxHp)), 2);
         }
     }
 
@@ -2236,14 +2250,14 @@ class Game {
     drawProfile(wide, mapR) {
         const ctx = this.ctx, p = this.player;
         const x = 8, y = 8;
-        const face = wide ? 58 : 44;
+        const face = wide && this.dpr !== 1 ? 58 : 44; // 얼굴 그림은 40점. 보통 모니터(dpr 1)에서는 1배로 또렷하게
         // 휴대폰은 오른쪽 위 지도(일시정지 단추 왼쪽)와 겹치지 않을 만큼만
         const w = wide ? 280 : Math.min(220, this.viewW - 54 - mapR * 2 - 24);
-        const h = face + 14;
+        const h = wide ? 72 : face + 14;
         this.panel(x, y, w, h, 12);
 
         // 얼굴: 둥근 틀 안에 초상화 (없으면 몬스터볼)
-        const cx = x + 8 + face / 2, cy = y + 6 + face / 2;
+        const cx = x + 8 + face / 2, cy = y + (wide ? 35 : 28);
         ctx.beginPath();
         ctx.arc(cx, cy, face / 2, 0, Math.PI * 2);
         ctx.fillStyle = "#2b3358";
@@ -2334,8 +2348,8 @@ class Game {
         ctx.clip();
         const image = this.images[`ui/fx_shot_${w.type}.png`];
         ctx.globalAlpha = owned ? 1 : 0.3;
-        const s = size * 0.72;
-        if (image) ctx.drawImage(image, 0, 0, 16, 16, x + (size - s) / 2, y + (size - s) / 2, s, s);
+        const s = Math.round(size * 0.8 * this.dpr / 16) * 16 / this.dpr, snap = (v) => Math.round(v * this.dpr) / this.dpr; // 16점 그림을 정수배로
+        if (image) ctx.drawImage(image, 0, 0, 16, 16, snap(x + (size - s) / 2), snap(y + (size - s) / 2), s, s);
         else { ctx.fillStyle = w.color; ctx.fillRect(x + size / 4, y + size / 4, size / 2, size / 2); }
         ctx.globalAlpha = 1;
 

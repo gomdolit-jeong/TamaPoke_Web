@@ -50,20 +50,37 @@ public sealed partial class PokemonState
     }
 
     // 결과에 따라 상태를 바꾸고, 받은 내용을 줄마다 돌려줍니다. 새 최고 기록이면 isBest가 true입니다.
-    // 1단계: 아이템 보상은 아직 없습니다. (설계 문서 10장의 포획 보상 등은 정한 뒤에)
     public (List<string> Rewards, bool IsBest) FinishDefense(DefenseResult result, int level)
     {
         result = DefenseRules.Clamp(result);
         bool isBest = RecordDefense(level, result.Wave);
 
-        // 유대감과 피로는 25웨이브까지만 셉니다. (끝없는 웨이브로 오래 버텨도 포켓몬이 바닥나지 않도록)
+        // 훈련치와 유대감, 피로는 25웨이브까지만 셉니다. (끝없는 웨이브로 오래 버텨도 포켓몬이 바닥나지 않도록)
         int waves = Math.Min(result.Wave, DefenseRules.WAVES);
+        int def = waves * 2 / 5; // 25웨이브면 10
         int bond = Math.Min(10, 2 + waves / 3);
         Joy = Clamp100(Joy + 10);
         Energy = Math.Max(5, Energy - (6 + waves / 2));
+        TrDef = Math.Min(100, TrDef + def);
         Bond = Clamp100(Bond + bond);
 
+        var rewards = new List<string>();
+        if (def > 0) rewards.Add(L.F("web.defense.reward.training", def));
+        rewards.Add(L.F("web.survival.reward.bond", bond));
+
+        // 5웨이브마다 볼 상자 하나, 끝없는 웨이브는 10웨이브마다 하나 더. 다 막으면 고급상처약과, 어려운 난이도는 상자를 더 줍니다.
+        var rules = DefenseRules.Levels[Math.Clamp(level, 0, DefenseRules.Levels.Length - 1)];
+        int boxes = waves / 5 + (result.Wave - waves) / 10 + (result.Cleared ? rules.ClearBoxes : 0);
+        if (boxes > 0) rewards.Add(L.F("web.reward.boxes", OpenBoxes(boxes, BallBox)));
+        if (result.Cleared) rewards.Add(L.F("web.reward.clear", GiveItems((ItemDex.HyperPotion, 1))));
+
+        // 그날 처음 10웨이브를 막으면 메가스톤 조각 하나, 다 막으면 확률로 하나 더
+        if (result.Wave >= DefenseRules.FIRST_BONUS_WAVE && TakeDailyFirst(RankTiers.DEFENSE))
+            rewards.Add(L.F("web.defense.reward.first", GiveSureShard(RankTiers.DEFENSE)));
+        if (result.Cleared && Random.Shared.Next(100) < rules.ClearShard && GiveDailyShard(RankTiers.DEFENSE) is { } shard) rewards.Add("💎 " + shard);
+
+        rewards.AddRange(ClaimTiers(RankTiers.DEFENSE, DefenseRules.TierValue(result.Wave, level)));
         NeedsSave = true;
-        return ([L.F("web.survival.reward.bond", bond)], isBest);
+        return (rewards, isBest);
     }
 }

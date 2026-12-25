@@ -1,87 +1,69 @@
-using System.Text.Json;
-using Microsoft.JSInterop;
-
 namespace TamaPoke.Web.Game;
 
 public sealed record ArenaBoard(string Season, ArenaEntry Me, int? MyRank, IReadOnlyList<ArenaEntry> Top);
 
 // 대전 기록을 Firestore에서 읽고 씁니다. 내 문서만 쓸 수 있고, 점수 변화 폭은 Firestore 규칙이 다시 확인합니다.
+// 역대 순위의 점수는 주가 바뀌어도 이어집니다: 처음에 1000점으로 등록하고, 이번 주 점수가 바뀔 때마다 같은 만큼 더하고 뺍니다.
 public sealed class ArenaService(CloudSave cloud, PokemonDex dex, SkillDex skills)
 {
-    public const int TOP_COUNT = 100;
+    private RankStore<ArenaEntry>? _ranks;
+    public RankStore<ArenaEntry> Ranks => _ranks ??= new(cloud, RankTiers.ARENA,
+        ArenaJsonContext.Default.ArenaEntry, ArenaJsonContext.Default.RankBoardDataArenaEntry, entry => ArenaRules.Sanitize(entry, dex, skills));
 
-    public static string CurrentSeason => ArenaRules.SeasonKey(DateTime.UtcNow);
+    // 마지막으로 읽거나 저장한 내 기록 (대전이 끝나면 여기서 달라진 만큼을 역대에 더함)
+    private ArenaEntry? _weekly, _allTime;
 
     // 순위표를 읽고, 내 대표 포켓몬을 지금 포켓몬으로 맞춰 둡니다. 실패하면 null입니다.
-    public async Task<ArenaBoard?> LoadAsync(PokemonState pet)
+    public async Task<ArenaBoard?> LoadAsync(PokemonState pet, bool allTime = false)
     {
-        if (cloud.UserId is not { } uid) return null;
-        string season = CurrentSeason;
-        try
-        {
-            string raw = await cloud.CallAsync<string>("arenaLoad", season, TOP_COUNT);
-            var data = JsonSerializer.Deserialize(raw, ArenaJsonContext.Default.ArenaBoardData) ?? new ArenaBoardData();
+        string season = allTime ? ArenaRules.ALL_TIME : ArenaRules.ThisWeek;
+        if (await Ranks.LoadAsync(season) is not { } board || cloud.UserId is not { } uid) return null;
 
-            var record = data.Me is { } stored ? ArenaRules.Sanitize(stored, dex, skills) : null;
-            var me = ArenaRules.Snapshot(pet, ArenaRules.TagFor(uid), record) with { Uid = uid };
-            if (record is null || !ArenaRules.SameSnapshot(record, me))
-            {
-                if (!await SaveAsync(me, season)) return null;
-            }
+        var me = ArenaRules.Snapshot(pet, ArenaRules.TagFor(uid), board.Me) with { Uid = uid };
+        if ((board.Me is null || !ArenaRules.SameSnapshot(board.Me, me)) && !await Ranks.SaveAsync(season, me, onlyBetter: false)) return null;
+        if (allTime) _allTime = me;
+        else _weekly = me;
 
-            // 순위표는 내 기록을 저장하기 전에 읽었으므로, 처음 등록했을 때도 내 자리가 보이도록 직접 넣습니다.
-            var others = data.Top.Select(e => ArenaRules.Sanitize(e, dex, skills)).OfType<ArenaEntry>()
-                .Where(e => e.Uid != uid).ToList();
-            var top = others.Count < TOP_COUNT || me.Points >= others[^1].Points ? [.. others, me] : others;
-            top = [.. top.OrderByDescending(e => e.Points).Take(TOP_COUNT)];
-            int index = top.FindIndex(e => e.Uid == uid);
-            return new ArenaBoard(season, me, index >= 0 ? index + 1 : null, top);
-        }
-        catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException)
-        {
-            Console.WriteLine($"대전 정보 읽기 실패: {ex.Message}");
-            return null;
-        }
+        // 순위표는 내 기록을 저장하기 전에 읽었으므로, 처음 등록했을 때도 내 자리가 보이도록 다시 넣습니다.
+        var ranked = RankBoard<ArenaEntry>.Of(season, uid, me, board.Top);
+        return new ArenaBoard(season, me, ranked.MyRank, ranked.Top);
     }
 
-    // 시작 화면용: 로그인하지 않아도 이번 시즌 상위 count명을 읽습니다. 실패하면 null입니다.
-    public async Task<List<ArenaEntry>?> LoadTopAsync(int count)
+    // 역대 순위의 내 기록만 읽어 두고, 없으면 등록합니다. (대전 창을 열 때. 실패하면 역대 점수만 그대로입니다)
+    public async Task PrepareAllTimeAsync(PokemonState pet)
     {
-        try
-        {
-            string raw = await cloud.CallPublicAsync<string>("arenaTop", CurrentSeason, count);
-            var data = JsonSerializer.Deserialize(raw, ArenaJsonContext.Default.ArenaBoardData) ?? new ArenaBoardData();
-            return [.. data.Top.Select(e => ArenaRules.Sanitize(e, dex, skills)).OfType<ArenaEntry>().OrderByDescending(e => e.Points)];
-        }
-        catch (Exception ex) when (ex is JSException or JsonException or InvalidOperationException)
-        {
-            Console.WriteLine($"대전 순위 읽기 실패: {ex.Message}");
-            return null;
-        }
+        if (cloud.UserId is not { } uid || _allTime?.Uid == uid || await Ranks.LoadMineAsync(ArenaRules.ALL_TIME) is not { } mine) return;
+        var me = mine.FirstOrDefault() ?? ArenaRules.Snapshot(pet, ArenaRules.TagFor(uid), null) with { Uid = uid };
+        if (mine.Count > 0 || await Ranks.SaveAsync(ArenaRules.ALL_TIME, me, onlyBetter: false)) _allTime = me;
     }
 
     // 닉네임을 바꿔 저장하고, 순위표 속 내 줄도 함께 바꿉니다. 저장하지 못하면 null입니다. (확인은 부르는 쪽에서)
     public async Task<ArenaBoard?> ChangeNicknameAsync(ArenaBoard board, string nickname)
     {
         var me = board.Me with { Nickname = nickname };
-        if (!await SaveAsync(me, board.Season)) return null;
+        if (!await Ranks.SaveAsync(board.Season, me, onlyBetter: false)) return null;
+        _weekly = me;
         return board with { Me = me, Top = [.. board.Top.Select(e => e.Uid == me.Uid ? me : e)] };
     }
 
-    public async Task<bool> SaveAsync(ArenaEntry entry, string? season = null)
+    // 대전 한 판의 결과를 저장합니다.
+    public async Task<bool> SaveResultAsync(ArenaEntry result)
     {
-        try
+        var before = _weekly;
+        if (!await Ranks.SaveAsync(ArenaRules.ThisWeek, result, onlyBetter: false)) return false;
+        _weekly = result;
+
+        if (before?.Uid == result.Uid && _allTime is { } total && total.Uid == result.Uid)
         {
-            string json = JsonSerializer.Serialize(entry with { Uid = null }, ArenaJsonContext.Default.ArenaEntry);
-            string error = await cloud.CallAsync<string>("arenaSave", season ?? CurrentSeason, json);
-            if (error.Length == 0) return true;
-            Console.WriteLine($"대전 기록 저장 실패: {error}");
-            return false;
+            var next = result with
+            {
+                Points = Math.Max(0, total.Points + result.Points - before!.Points),
+                Wins = total.Wins + result.Wins - before.Wins,
+                Losses = total.Losses + result.Losses - before.Losses,
+            };
+            // 다른 기기에서 먼저 바꿨으면 규칙이 막습니다. 그러면 다음에 대전 창을 열 때 다시 읽습니다.
+            _allTime = await Ranks.SaveAsync(ArenaRules.ALL_TIME, next, onlyBetter: false) ? next : null;
         }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException)
-        {
-            Console.WriteLine($"대전 기록 저장 실패: {ex.Message}");
-            return false;
-        }
+        return true;
     }
 }

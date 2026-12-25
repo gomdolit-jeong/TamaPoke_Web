@@ -24,6 +24,7 @@ public sealed class PokemonInfo
     public int BaseSpeed { get; set; }
     public int BaseSpA { get; set; }
     public int BaseSpD { get; set; }
+    [JsonIgnore] public int BaseTotal => BaseHp + BaseAtk + BaseDef + BaseSpeed + BaseSpA + BaseSpD;
     public int EvolveTo { get; set; }
     public int EvolveLevel { get; set; }
     public int GenderRate { get; set; } // -1: 무성, 0~8: 암컷 비율(8분율)
@@ -215,6 +216,15 @@ public sealed class PokemonDex(HttpClient http)
             return legendaries[Random.Shared.Next(legendaries.Length)];
         var candidates = _wildCandidates.Where(id => IsInGenerations(id, generations)).ToArray();
         return candidates.Length > 0 ? candidates[Random.Shared.Next(candidates.Length)] : 1;
+    }
+
+    // 첫 모습에서 그 레벨까지 진화한 모습들 (전설 제외, 갈래가 여럿이면 모두)
+    public IEnumerable<PokemonInfo> FormsAtLevel(int level)
+    {
+        IEnumerable<int> Grow(int id) => GetEvolution(id) is { NextSpeciesIds.Length: > 0 } evolution && evolution.EvolveLevel <= level
+            ? evolution.NextSpeciesIds.SelectMany(Grow)
+            : [id];
+        return _hatchCandidates.SelectMany(Grow).Distinct().Select(Get).OfType<PokemonInfo>();
     }
 
     // 서바이벌에 나올 야생 포켓몬: 처음 모습 절반, 진화한 모습 절반을 고르고 약한 순서로 늘어놓습니다. (전설 제외)

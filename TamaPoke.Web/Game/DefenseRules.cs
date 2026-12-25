@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using TamaPoke.Web.Utils;
 
 namespace TamaPoke.Web.Game;
 
@@ -41,7 +42,13 @@ public sealed record DefenseSetup(List<DefenseLine> Lines, List<DefenseEnemy> En
 
 // 난이도 하나. Hp·Count·Speed: 적 체력·적 수·적 속도 배수, BaseHp: 기지 체력
 // Adapt: 타입 적응 (6웨이브부터, 가장 많이 놓은 기술 타입 하나의 데미지가 이만큼 줄어듦. 0이면 없음)
-public sealed record DefenseLevel(double Hp, double Count, double Speed, int BaseHp, double Adapt = 0);
+// Rank: 순위에서 웨이브에 곱하는 수, ClearBoxes·ClearShard: 25웨이브를 다 막으면 더 받는 상자 수와 메가스톤 조각 확률(%)
+public sealed record DefenseLevel(double Hp, double Count, double Speed, int BaseHp, double Adapt = 0)
+{
+    public required int Rank { get; init; }
+    public int ClearBoxes { get; init; }
+    public required int ClearShard { get; init; }
+}
 
 // 게임 중 상태 (일시정지 화면): 지닌 물건과 켜져 있는 거래(남은 웨이브)
 public sealed record DefenseState
@@ -66,6 +73,26 @@ public sealed record DefenseResult
     public int BaseHp { get; init; }    // 남은 기지 체력
     public int BaseMax { get; init; }   // 기지 최대 체력 (지닌 물건·거래로 늘어남)
     public string[] Items { get; init; } = []; // 지닌 물건 (고른 순서, HeldItems.Ids)
+    public int[] Team { get; init; } = [];     // 데미지를 많이 준 포켓몬 (많은 순서, DefenseRules.TEAM_SIZE마리까지)
+    public string Form { get; init; } = "";    // Team[0]이 메가진화했으면 그 폼
+}
+
+// --- 랭킹 (Firestore defense/{시즌}/players/{uid}) ---
+
+public sealed record DefenseEntry : IRankEntry
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Uid { get; init; }
+    public string Tag { get; init; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Nickname { get; init; }
+    public int SpeciesId { get; init; }      // 데미지를 가장 많이 준 포켓몬
+    public string Form { get; init; } = "";
+    public int[] Partners { get; init; } = []; // 함께한 포켓몬 (데미지가 많은 순서)
+    public long Score { get; init; }         // 순위 점수 (DefenseRules.RankScore)
+    public int Difficulty { get; init; }     // DefenseRules.Levels의 번호
+    public int Wave { get; init; }
+    public int Kills { get; init; }
+
+    [JsonIgnore] public int TierValue => DefenseRules.TierValue(Wave, Difficulty);
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
@@ -74,6 +101,8 @@ public sealed record DefenseResult
 [JsonSerializable(typeof(DefenseState))]
 [JsonSerializable(typeof(List<DefenseOption>))]
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(DefenseEntry))]
+[JsonSerializable(typeof(RankBoardData<DefenseEntry>))]
 internal sealed partial class DefenseJsonContext : JsonSerializerContext;
 
 public static class DefenseRules
@@ -86,11 +115,51 @@ public static class DefenseRules
     public const int NORMAL = 1;
     public static readonly DefenseLevel[] Levels =
     [
-        new(0.9, 1, 1, 25),
-        new(1, 1, 1, 20),
-        new(1.05, 1.05, 1.05, 16, 0.25),
-        new(1.15, 1.1, 1.1, 12, 0.25),
+        new(0.9, 1, 1, 25) { Rank = 16, ClearShard = 20 },
+        new(1, 1, 1, 20) { Rank = 20, ClearShard = 40 },
+        new(1.05, 1.05, 1.05, 16, 0.25) { Rank = 26, ClearShard = 70, ClearBoxes = 3 },
+        new(1.15, 1.1, 1.1, 12, 0.25) { Rank = 35, ClearShard = 90, ClearBoxes = 5 },
     ];
+
+    // 순위 점수: 웨이브 × 난이도 배수 × 100000 + KO (서바이벌처럼 KO는 같은 기록끼리만 가름. Firestore 규칙도 같은 식으로 확인합니다)
+    // 배수는 봇이 난이도마다 간 웨이브를 견줘 정했습니다: 잘 풀린 판(위쪽 25%)이 쉬움 43·보통 35·어려움 26·매우 어려움 19웨이브 (docs/research.md)
+    public const int SCORE_WAVE_UNIT = 100000;
+
+    public static int TierValue(int wave, int level) => wave * Levels[Math.Clamp(level, 0, Levels.Length - 1)].Rank;
+
+    public static long RankScore(int wave, int kills, int level) =>
+        (long)TierValue(wave, level) * SCORE_WAVE_UNIT + Math.Clamp(kills, 0, SCORE_WAVE_UNIT - 1);
+
+    public const int MAX_KILLS_PER_WAVE = 50; // 한 웨이브의 적은 가장 많을 때 44마리 (Firestore 규칙도 같은 값)
+    public const int TEAM_SIZE = 5;           // 순위표에 올리는 포켓몬 수 (defense.js와 같게)
+
+    public static int ClampKills(int kills, int wave) => Math.Clamp(kills, 0, (wave + 1) * MAX_KILLS_PER_WAVE);
+
+    // "보통 25웨이브 · KO 312"
+    public static string RecordText(DefenseEntry entry) =>
+        $"{L.T($"web.defense.level.{entry.Difficulty}")} {L.F("web.defense.waves", entry.Wave)} · KO {entry.Kills}";
+
+    // 다른 사람이 올린 값은 믿지 않고 게임 안의 범위로 맞춥니다.
+    public static DefenseEntry? Sanitize(DefenseEntry entry, PokemonDex dex)
+    {
+        if (string.IsNullOrEmpty(entry.Uid) || dex.Get(entry.SpeciesId) is null) return null;
+        int level = Math.Clamp(entry.Difficulty, 0, Levels.Length - 1), wave = Math.Clamp(entry.Wave, 0, MAX_WAVE);
+        int kills = ClampKills(entry.Kills, wave);
+        return entry with
+        {
+            Tag = entry.Tag.Length is > 0 and <= 12 ? entry.Tag : ArenaRules.TagFor(entry.Uid),
+            Nickname = ArenaNames.Check(entry.Nickname) == NicknameProblem.None ? entry.Nickname : null,
+            Form = !string.IsNullOrEmpty(entry.Form) && dex.HasForm(entry.SpeciesId, entry.Form) ? entry.Form : "",
+            Partners = [.. (entry.Partners ?? []).Where(id => dex.Get(id) is not null).Take(TEAM_SIZE - 1)],
+            Difficulty = level,
+            Wave = wave,
+            Kills = kills,
+            Score = RankScore(wave, kills, level),
+        };
+    }
+
+    // 하루에 한 번, 이만큼 막으면 메가스톤 조각을 줍니다.
+    public const int FIRST_BONUS_WAVE = 10;
 
     // 판마다 후보 포켓몬 수. 적을수록 같은 포켓몬이 자주 나와 합치기 쉽습니다. (설계 문서 3장, 봇으로 다시 정할 값)
     public const int POOL_LINES = 6;
@@ -181,7 +250,7 @@ public static class DefenseRules
     public static DefenseResult Clamp(DefenseResult result) => result with
     {
         Wave = Math.Clamp(result.Wave, 0, MAX_WAVE),
-        Kills = Math.Clamp(result.Kills, 0, 100000),
+        Kills = ClampKills(result.Kills, Math.Clamp(result.Wave, 0, MAX_WAVE)),
         Cleared = result.Cleared && result.Wave >= WAVES,
         BaseMax = Math.Clamp(result.BaseMax, 1, 200),
         BaseHp = Math.Clamp(result.BaseHp, 0, Math.Clamp(result.BaseMax, 1, 200)),

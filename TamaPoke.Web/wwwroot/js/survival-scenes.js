@@ -2,12 +2,13 @@
 // 효과 = { n: 장면 수, r: 기본 크기(점), s: 한 번 재생하는 시간(초), turns: 방향이 있는 그림인지, type: 늘 이 타입 색으로, head: 머리 위에 띄우는 표시인지,
 //          stay: 땅에 붙어 나를 따라오지 않는지, under: 함께 발밑에 깔 그림, draw(d, k, c) }
 //   d: 점 찍는 판, k: 진행 0~1 (장면 i의 k = (i + 0.5) / n. 반복하는 것은 끝이 처음으로 이어짐)
-//   c: { x, y 가운데, r 크기, a 방향(라디안), ux, uy 방향 단위 벡터, type 타입 이름, p 타입 4색 { o 테두리, m 진한 색, l 밝은 색, w 흰색 } }
+//   c: { x, y 가운데, r 크기, a 방향(라디안), ux, uy 방향 단위 벡터, type 타입 이름, p 타입 4색 { o 테두리, m 진한 색, l 밝은 색, w 흰색 }, colors(타입) 다른 타입의 4색 }
 // 그림은 덩어리를 크고 둥글게, 테두리는 어두운 1점. 사라질 때는 흐려지지 않고 작아지거나 끊어집니다.
-const { lerp, clamp, rnd, starPoints, ball, ARROW, CHIP, FANGS, ROCK_BIG, ROCK_MID, ROCK_SMALL } = await import(`./battle-scenes.js${new URL(import.meta.url).search}`);
+const { lerp, clamp, rnd, ease, starPoints, path, hoop, tube, puff, crescent, glint, zig, crystal, slab, ball, dai, ARROW, CHIP, FANGS, ROCK_BIG, ROCK_MID, ROCK_SMALL } = await import(`./battle-scenes.js${new URL(import.meta.url).search}`);
+
+export { zig };
 
 const TAU = Math.PI * 2;
-const ease = k => 1 - (1 - k) * (1 - k); // 처음에 빠르고 끝에 느림
 
 // --- 글자로 그린 그림 (o 테두리, m 진한 색, l 밝은 색, w 흰색) ---
 const ROCKS = [ROCK_SMALL, ROCK_MID, ROCK_MID, ROCK_BIG].map(rows => rows.map(row => row.replace(/(?<=[wlm]o*)o(?=o*[wlm])/g, "m"))); // 작게 보이므로 금은 지움
@@ -147,7 +148,7 @@ const HEART = [
 // 기술 효과 이름(SurvivalRules.FxFor) → 그림 이름. 공격 모양마다 첫 번째가 기본 그림
 export const PICTURES = {
     bolt: { w_bolt: "shot", b_fireball: "fireball", b_ice: "icicle", b_disc: "disc", b_laser: "laser", b_arrow: "needle", b_void: "voidOrb", b_blizzard: "snowOrb", b_twister: "twister", o_arcane: "seed", w_orbit: "bubble" },
-    spray: { w_spray: "spread", s_flame: "flame", s_jet: "jet", s_frost: "frostJet", s_wave: "surf" },
+    spray: { w_spray: "spread", s_flame: "flame", s_jet: "jet", s_frost: "frostJet", s_wave: "surf", s_fireblast: "fireBlast" },
     slash: { w_slash: "claw", sl_sword: "sword", sl_double: "bite", sl_punch: "punch", sl_whip: "whip", sl_vine: "vine", sl_thrust: "thrust", sl_hammer: "hammer", sl_scythe: "scythe", sl_flurry: "flurry", sl_spin: "spin", sl_cleave: "cleave" },
     nova: { nova: "wave", n_slam: "quake", n_frost: "frost", n_thunder: "thunder", n_fire: "fireRing", n_dark: "darkBlast", n_plasma: "explode", n_splash: "splash", n_psy: "psy", n_feather: "feather", n_acid: "acid" },
     orbit: { w_orbit: "orbBall", o_ice: "orbIce", o_leaf: "orbLeaf", o_flame: "orbFlame", o_arcane: "orbMagic" },
@@ -425,6 +426,21 @@ export const FX = {
     } },
 
     // --- 부채꼴로 뿜기: r은 실제로 닿는 거리, 입 앞 14점에서 시작 ---
+    // 불대문자: 불덩이가 앞으로 날아가 터지며 大 자로 타오름 (글자는 방향과 상관없이 바로 섬)
+    fireBlast: { n: 20, r: 90, s: 0.9, turns: true, stay: true, draw(d, k, c) {
+        const { x, y, r, ux, uy, p } = c, HIT = 0.22, far = r * 0.58, bx = x + ux * far, by = y + uy * far, R = r * 0.38;
+        if (k < HIT) { // 꼬리가 이어진 불덩이
+            const list = [];
+            for (let i = 4; i >= 0; i--) { const q = lerp(12, far, k / HIT) - i * 4.5; if (q > 6) list.push([x + ux * q, y + uy * q, 7 - i * 1.2]); }
+            d.outlined(() => list.forEach(([X, Y, q]) => d.disc(X, Y, q, p.m)));
+            list.forEach(([X, Y, q]) => d.disc(X, Y, q * 0.68, p.l));
+            list.slice(-3).forEach(([X, Y, q]) => d.disc(X, Y, q * 0.4, p.w));
+            return;
+        }
+        const s = (k - HIT) * 0.9;
+        if (s < 0.05) { d.outlined(() => d.disc(bx, by, R * 0.5, p.l)); d.disc(bx, by, R * 0.32, 0xffffffff); return; }
+        dai(d, bx, by - R * 0.25, R, s - 0.04, p, 0.64);
+    } },
     // 불길: 불덩이들이 하나로 이어져 뿜어 나감
     flame: { n: 12, r: 90, s: 0.66, turns: true, draw(d, k, c) { blaze(d, stream(k, c, 16, 0.24, 9), c.p); } },
     // 세 갈래 불길: 넓게 갈라짐
@@ -474,19 +490,34 @@ export const FX = {
         if (R > 34 && k < 0.8) tube(d, hoop(c.x, c.y, R - 15, w * 0.55, { gap: gap && gap + 0.2, pieces: 6, turn: 0.5 }), c.p);
         tube(d, hoop(c.x, c.y, R, w, { gap, pieces: 8 }), c.p);
     } },
-    // 땅울림: 바위가 바깥으로 차례차례 튀어 오름. 갈라진 땅은 포켓몬 발밑에 따로 그림
-    quake: { n: 11, r: 80, s: 0.6, stay: true, under: "crack", draw(d, k, c) {
-        for (const [q, n, late] of [[0.42, 5, 0], [0.68, 8, 0.14], [0.92, 11, 0.28]]) {
-            const u = (k - late) / 0.7;
-            if (u > 0 && u < 1) rocks(d, u, c.x, c.y, c.r * q, n, 9 + c.r * 0.08, n, 0.92);
+    // 땅울림: 땅이 갈라진 틈을 따라 바위 기둥이 안쪽부터 차례로 솟았다 꺼지고 잔돌이 튐. 갈라진 땅(crack)은 포켓몬 아래에 깔림
+    quake: { n: 12, r: 80, s: 0.66, stay: true, under: "crack", draw(d, k, c) {
+        const { x, y, r, p } = c, list = [], small = r < 70; // 디펜스처럼 범위가 좁으면 적과 옆자리가 보이게 기둥을 작고 적게
+        for (let i = 0; i < cracksOf(r); i++) for (const q of small ? [i % 2 ? 0.66 : 0.93] : i % 2 ? [0.72] : [0.5, 0.94]) { // 내 포켓몬을 가리지 않게 가운데는 비워 둠
+            const u = (k - (q - 0.45) * 0.55) / 0.68;
+            if (u > 0 && u < 1) list.push([...crackAt(c, i, q), u, i * 3 + Math.round(q * 5)]);
         }
+        for (const [X, Y, u, i] of list.sort((a, b) => a[1] - b[1])) {
+            const up = u < 0.22 ? ease(u / 0.22) : 1 - clamp((u - 0.55) / 0.45) ** 1.6, w = (small ? 4.5 + r * 0.06 : 7 + r * 0.075) * (0.8 + rnd(i) * 0.45);
+            if (up > 0.12) slab(d, X, Y, w * Math.min(1, 0.5 + up), w * (0.85 + rnd(i + 3) * 0.5) * up, p, (X - x) / r);
+        }
+        rocks(d, k, x, y, r * 0.8, small ? 5 : 9, 12 + r * 0.1, 4, 0.92);
     } },
-    crack: { n: 11, r: 80, s: 0.6, draw(d, k, c) {
-        const { x, y, r, p } = c, from = lerp(0.1, 1, clamp((k - 0.5) / 0.42)), to = lerp(0.2, 0.95, ease(clamp(k / 0.5)));
-        for (let i = 0; i < 7; i++) {
-            const at = q => { const b = TAU * (i + rnd(i) * 0.5) / 7 + (rnd(i * 9 + Math.round(q * 7)) - 0.5) * 0.26; return [x + Math.cos(b) * r * q, y + Math.sin(b) * r * q * 0.92]; };
-            for (let q = from; q < to; q += 0.145) { d.line(...at(q), ...at(Math.min(to, q + 0.145)), 5 - q * 2.6, p.o); if (q < 0.6) d.line(...at(q), ...at(Math.min(to, q + 0.145)), 1, p.m); }
+    // 갈라진 땅: 들뜬 흙 사이로 어두운 틈이 가운데부터 벌어졌다가 닫힘. 처음에는 흙먼지가 둘레로 번짐
+    crack: { n: 12, r: 80, s: 0.66, draw(d, k, c) {
+        const { x, y, r, p } = c, to = ease(clamp(k / 0.4)), shut = clamp((k - 0.6) / 0.4), lines = [], dust = clamp(k / 0.45);
+        for (let i = 0; i < cracksOf(r); i++) {
+            for (let q = 0; q < to; q += 1 / 12) lines.push([crackAt(c, i, q), crackAt(c, i, Math.min(to, q + 1 / 12)), lerp(3.4, 1.3, q) * (1 - shut * (0.55 + q * 0.6))]);
+            if (to > 0.55) { // 곁가지
+                const from = crackAt(c, i, 0.5), b = Math.atan2(from[1] - y, from[0] - x) + (i % 2 ? 0.75 : -0.75), far = r * 0.24 * (to - 0.55) / 0.45;
+                lines.push([from, [from[0] + Math.cos(b) * far, from[1] + Math.sin(b) * far], 1.6 * (1 - shut * 1.1)]);
+            }
         }
+        const all = (more, color, down) => { for (const [a, b, w] of lines) if (w > 0.5) d.line(a[0], a[1] + down, b[0], b[1] + down, w * 2 + more, color); };
+        all(3, p.m, 0);
+        all(1, p.l, 1);
+        all(0, p.o, 0);
+        if (dust < 1) puff(d, Array.from({ length: 12 }, (_, i) => { const b = TAU * (i + rnd(i) * 0.5) / 12, q = r * lerp(0.2, 0.62, ease(dust)); return [x + Math.cos(b) * q, y + Math.sin(b) * q * 0.92, (3 + r * 0.045) * (0.8 + rnd(i + 5) * 0.5) * (1 - dust ** 2)]; }), p);
     } },
     // 얼음: 얼음 기둥이 땅에서 솟았다가 깨짐
     frost: { n: 10, r: 80, s: 0.55, stay: true, draw(d, k, c) {
@@ -526,11 +557,11 @@ export const FX = {
         for (const [X, Y, q] of list) if (q > 3) d.disc(X + 0.5, Y + 0.8, q - 2, p.o);
         for (const [X, Y, q] of list) if (q > 7) d.disc(X - q * 0.4, Y - q * 0.5, 1.4, p.l);
     } },
-    // 대폭발: 가운데 큰 폭발에 이어 둘레에서 펑펑
-    explode: { n: 11, r: 80, s: 0.6, draw(d, k, c) {
-        const { x, y, r, p } = c;
-        for (let i = 0; i < 9; i++) { const b = TAU * i / 9 + 0.3, q = r * (i % 2 ? 0.74 : 0.62); bang(d, (k - 0.14 - rnd(i) * 0.16) / 0.68, x + Math.cos(b) * q, y + Math.sin(b) * q, r * 0.24, p, i * 5); }
-        bang(d, k / 0.7, x, y, r * 0.5, p, 3);
+    // 대폭발: 가운데서 불덩이가 부풀고 둘레로 잇따라 터진 뒤, 식어서 연기로 흩어짐
+    explode: { n: 12, r: 80, s: 0.66, draw(d, k, c) {
+        const { x, y, r } = c, hot = c.colors("fire"), one = (u, X, Y, R, seed) => bang(d, u, X, Y, R, u < 0.45 ? hot : c.p, seed);
+        for (let i = 0; i < 9; i++) { const b = TAU * i / 9 + 0.3, q = r * (i % 2 ? 0.74 : 0.62); one((k - 0.12 - rnd(i) * 0.16) / 0.7, x + Math.cos(b) * q, y + Math.sin(b) * q, r * 0.26, i * 5); }
+        one(k / 0.78, x, y, r * 0.52, 3);
     } },
     // 물벼락: 물 고리가 퍼지며 물방울이 튐
     splash: { n: 10, r: 80, s: 0.55, draw(d, k, c) {
@@ -568,13 +599,18 @@ export const FX = {
         }
     } },
 
-    // --- 오라: 내 발밑에 늘 깔려 있는 그림 (반복. r: 바깥 반지름, 세로는 0.8배) ---
-    // 마법진: 천천히 도는 별 문양
+    // 마법진: 굵은 고리 안에서 여섯모별이 돌고, 꼭짓점의 보석이 차례로 번쩍임
     rune: { n: 12, r: 50, s: 1.8, draw(d, k, c) {
-        const { x, y, r, p } = c, turn = k * TAU / 6, at = (b, q) => [x + Math.cos(b) * q, y + Math.sin(b) * q * 0.8];
-        tube(d, hoop(x, y, r, 1.8, { flat: 0.8 }), p);
-        for (let i = 0; i < 6; i++) { const b = turn + i * TAU / 6; d.line(...at(b, r * 0.82), ...at(b + TAU / 3, r * 0.82), 2, p.m); }
-        for (let i = 0; i < 6; i++) { const [X, Y] = at(turn + i * TAU / 6, r - 2); d.outlined(() => d.poly([[X - 4, Y], [X, Y - 4], [X + 4, Y], [X, Y + 4]], p.l)); d.rect(Math.round(X) - 1, Math.round(Y) - 1, 2, 2, p.w); }
+        const { x, y, r, p } = c, turn = k * TAU / 6, at = (i, q) => { const b = turn + i * TAU / 6; return [x + Math.cos(b) * q, y + Math.sin(b) * q * 0.8]; };
+        const star = (w, color) => { for (let i = 0; i < 6; i++) d.line(...at(i, r * 0.84), ...at(i + 2, r * 0.84), w, color); };
+        d.outlined(() => star(3, p.m));
+        star(1, p.l);
+        tube(d, hoop(x, y, r, r < 32 ? 2 : 2.8, { flat: 0.8 }), p);
+        for (let i = 0; i < 6; i++) {
+            const [X, Y] = at(i, r - 2).map(Math.round), on = i === Math.floor(k * 6), q = (r < 32 ? 3.4 : 4.6) + (on ? 1.6 : 0);
+            d.outlined(() => d.poly([[X - q, Y], [X, Y - q], [X + q, Y], [X, Y + q]], on ? p.w : p.l));
+            d.disc(X, Y, on ? 1 : q * 0.42, on ? p.l : p.w);
+        }
     } },
     // 독 웅덩이: 가장자리가 출렁이고 거품이 볼록 솟았다 터짐
     puddle: { n: 12, r: 50, s: 1.8, draw(d, k, c) {
@@ -587,14 +623,19 @@ export const FX = {
             else if (u < 0.8) for (let j = 0; j < 4; j++) { const t = TAU * (j + 0.5) / 4, e = lerp(4, 8, (u - 0.6) / 0.2); d.outlined(() => d.disc(X + Math.cos(t) * e, Y + Math.sin(t) * e, 1.4, p.l)); }
         }
     } },
-    // 햇살: 둥근 빛 둘레에서 굵은 빛살이 번갈아 길어짐
+    // 햇살: 굵은 고리 둘레로 통통한 햇살이 번갈아 길어졌다 짧아지고, 고리 안에서 빛 알갱이가 번갈아 커짐
     sun: { n: 12, r: 50, s: 1.6, draw(d, k, c) {
-        const { x, y, r, p } = c;
-        for (let i = 0; i < 12; i++) {
-            const b = TAU * i / 12, to = r * lerp(0.84, 1, 0.5 + 0.5 * Math.sin(k * TAU + (i % 2) * Math.PI)), from = r * 0.72;
-            tube(d, path(u => [x + Math.cos(b) * lerp(from, to, u), y + Math.sin(b) * lerp(from, to, u) * 0.8], u => lerp(3.4, 1.4, u), to - from), p);
+        const { x, y, r, p } = c, n = r < 34 ? 8 : 12, w = Math.min(5, r * 0.085);
+        for (let i = 0; i < 6; i++) {
+            const b = TAU * (i + 0.5) / 6, q = w * lerp(0.35, 0.75, 0.5 + 0.5 * Math.sin(k * TAU + i * Math.PI));
+            d.outlined(() => d.disc(x + Math.cos(b) * r * 0.42, y + Math.sin(b) * r * 0.42 * 0.8, q, p.l));
+            if (q > 2) d.disc(x + Math.cos(b) * r * 0.42, y + Math.sin(b) * r * 0.42 * 0.8, q * 0.5, p.w);
         }
-        tube(d, hoop(x, y, r * 0.66, 2, { flat: 0.8 }), p);
+        for (let i = 0; i < n; i++) {
+            const b = TAU * i / n, from = r * 0.76, to = r * lerp(0.86, 1, 0.5 + 0.5 * Math.sin(k * TAU + (i % 2) * Math.PI));
+            tube(d, path(u => [x + Math.cos(b) * lerp(from, to, u), y + Math.sin(b) * lerp(from, to, u) * 0.8], u => lerp(w, w * 0.5, u), to - from), p);
+        }
+        tube(d, hoop(x, y, r * 0.67, w * 0.8, { flat: 0.8 }), p);
     } },
     // 소용돌이: 굵은 물살 세 줄이 안으로 감김
     whirl: { n: 12, r: 50, s: 1.2, draw(d, k, c) {
@@ -688,32 +729,6 @@ export const FX = {
 
 // --- 여러 효과가 함께 쓰는 붓 ---
 
-// 길 at(u)(0 꼬리 ~ 1 머리)을 따라 늘어놓은 동그라미 [x, y, 반지름]. thick(u): 굵기, len: 길의 길이
-function path(at, thick, len) {
-    const n = Math.max(3, Math.ceil(len / 1.5)), list = [];
-    for (let i = 0; i <= n; i++) list.push([...at(i / n), thick(i / n)]);
-    return list;
-}
-
-// 고리를 이루는 동그라미. r: 바깥 반지름, w: 굵기(반지름), flat: 세로로 눌린 정도, gap(0~1)만큼 pieces 토막 사이가 벌어짐, wave: [물결 수, 높이, 돌린 각]
-function hoop(x, y, r, w, { flat = 1, gap = 0, pieces = 8, turn = 0, wave = null } = {}) {
-    const n = Math.ceil(TAU * r / 1.5), list = [];
-    for (let i = 0; i < n; i++) {
-        if (gap && Math.abs(i / n * pieces % 1 - 0.5) * 2 > 1 - gap) continue;
-        const b = i / n * TAU + turn, q = r - w + (wave ? Math.sin(b * wave[0] + wave[2]) * wave[1] : 0);
-        list.push([x + Math.cos(b) * q, y + Math.sin(b) * q * flat, w]);
-    }
-    return list;
-}
-
-// 동그라미들을 이은 둥근 띠: 바깥부터 테두리, 진한 색, 밝은 색, 흰색
-function tube(d, list, p, white = true) {
-    list = list.filter(b => b[2] >= 0.8);
-    d.outlined(() => { for (const [x, y, q] of list) d.disc(x, y, q, p.m); });
-    for (const [x, y, q] of list) if (q >= 1.7) d.disc(x, y, q * 0.66, p.l);
-    if (white) for (const [x, y, q] of list) if (q >= 3) d.disc(x, y, q * 0.36, p.w);
-}
-
 // 바깥이 반지름 r에 닿는 휜 자국. 머리(to 쪽)는 둥글고 굵고, 꼬리로 갈수록 가늘어짐. w: 가장 굵은 곳의 반지름
 function arc(d, x, y, r, from, to, w, p) {
     const thick = u => w * (u < 0.78 ? (u / 0.78) ** 0.85 : Math.sqrt(Math.max(0, 1 - ((u - 0.78) / 0.24) ** 2)));
@@ -727,17 +742,6 @@ function swing(d, k, c, w, half = 1.05) {
     arc(d, c.x, c.y, c.r, lerp(c.a - half, c.a + half, tail), lerp(c.a - half, c.a + half, head), w * (k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55 * 0.7), c.p);
 }
 
-// 가운데가 두껍고 양 끝이 뾰족한 초승달 (바깥 반지름 r, 두께 w)
-function crescent(x, y, r, w, from, to) {
-    const out = [], back = [];
-    for (let i = 0; i <= 20; i++) {
-        const b = lerp(from, to, i / 20), q = r - w * Math.sin(Math.PI * i / 20);
-        out.push([x + Math.cos(b) * r, y + Math.sin(b) * r]);
-        back.push([x + Math.cos(b) * q, y + Math.sin(b) * q]);
-    }
-    return [...out, ...back.reverse()];
-}
-
 // 흰 가운데 → 밝은 색 → 진한 가장자리인 빛 덩어리
 function core(d, x, y, r, p) {
     x = Math.round(x);
@@ -745,13 +749,6 @@ function core(d, x, y, r, p) {
     d.outlined(() => d.disc(x, y, r, p.m));
     if (r >= 1.5) d.disc(x, y, r * 0.74, p.l);
     if (r >= 2.5) d.disc(x, y, r * 0.45, p.w);
-}
-
-// 반짝: 통통한 네 갈래 별
-function glint(d, x, y, r, p) {
-    if (r < 1.5) return;
-    d.outlined(() => d.poly(starPoints(Math.round(x), Math.round(y), r, 0.42, 4), p.l));
-    if (r > 4) d.poly(starPoints(Math.round(x), Math.round(y), r * 0.6, 0.45, 4), p.w);
 }
 
 // 맞은 별: 작은 별 → 뭉툭한 큰 별 → 조각
@@ -779,14 +776,6 @@ function bang(d, k, x, y, r, p, seed) {
     puff(d, list, p);
 }
 
-// 겹친 동그라미 [x, y, r]들을 하나로 묶은 구름
-function puff(d, list, p) {
-    list = list.filter(b => b[2] >= 0.8);
-    d.outlined(() => { for (const [x, y, r] of list) d.disc(x, y, r, p.m); });
-    for (const [x, y, r] of list) if (r >= 1.6) d.disc(x - r * 0.12, y - r * 0.2, r * 0.76, p.l);
-    for (const [x, y, r] of list) if (r >= 2.6) d.disc(x - r * 0.25, y - r * 0.38, r * 0.42, p.w);
-}
-
 // 하나로 이어진 불길: 위로 솟는 불꽃 끝, 가운데로 갈수록 밝게
 function blaze(d, list, p) {
     list = list.filter(b => b[2] >= 0.8);
@@ -807,19 +796,6 @@ function stream(k, c, n, wide, big, seed = 0) {
     return list;
 }
 
-// 테두리 있는 지그재그 번개
-export function zig(d, x0, y0, x1, y1, w, p, seed = 0) {
-    const len = Math.hypot(x1 - x0, y1 - y0) || 1, n = Math.max(2, Math.round(len / 9)), nx = -(y1 - y0) / len, ny = (x1 - x0) / len, pts = [[x0, y0]];
-    for (let i = 1; i < n; i++) {
-        const off = ((i + seed) % 2 ? 1 : -1) * (2 + rnd(seed + i) * 2.5);
-        pts.push([lerp(x0, x1, i / n) + nx * off, lerp(y0, y1, i / n) + ny * off]);
-    }
-    pts.push([x1, y1]);
-    const all = (width, color) => { for (let i = 1; i < pts.length; i++) d.line(...pts[i - 1], ...pts[i], width, color); };
-    d.outlined(() => all(w, p.m));
-    all(Math.max(1, w - 2), p.w);
-}
-
 // 반지름 R인 고리를 따라 튀어 오르는 돌 n개. hop: 튀는 높이, flat: 고리가 세로로 눌린 정도
 function rocks(d, k, x, y, R, n, hop, seed, flat = 0.75) {
     const list = Array.from({ length: n }, (_, i) => { const b = TAU * (i + rnd(i + seed) * 0.6) / n, q = R * (0.8 + rnd(i + seed + 9) * 0.25); return [x + Math.cos(b) * q, y + Math.sin(b) * q * flat, i]; });
@@ -830,14 +806,12 @@ function rocks(d, k, x, y, R, n, hop, seed, flat = 0.75) {
     }
 }
 
-// 땅에서 솟은 얼음 기둥. (x, y): 밑동 가운데, h: 높이, w: 폭
-function crystal(d, x, y, h, w, p) {
-    x = Math.round(x);
-    y = Math.round(y);
-    const s = w / 2;
-    d.outlined(() => d.poly([[x - s, y - 1], [x - s, y - h * 0.62], [x, y - h], [x + s, y - h * 0.62], [x + s, y - 1], [x, y + 1]], p.m));
-    d.poly([[x - s, y - 1], [x - s, y - h * 0.62], [x, y - h], [x, y]], p.l);
-    if (h > 8) d.rect(x - Math.ceil(s / 2) - 1, Math.round(y - h * 0.62), 2, Math.round(h * 0.4), p.w);
+// 땅이 갈라진 금: 몇 줄인지, 그리고 i번째 금을 따라 가운데에서 q(0~1)만큼 간 자리
+const cracksOf = r => r < 55 ? 5 : 7;
+function crackAt({ x, y, r }, i, q) {
+    const knot = j => { const b = TAU * (i + rnd(i) * 0.4) / cracksOf(r) + (rnd(i * 9 + j) - 0.5) * 0.55, far = r * 0.95 * j / 6; return [x + Math.cos(b) * far, y + Math.sin(b) * far * 0.92]; };
+    const j = Math.min(5, Math.floor(q * 6)), a = knot(j), b = knot(j + 1);
+    return [lerp(a[0], b[0], q * 6 - j), lerp(a[1], b[1], q * 6 - j)];
 }
 
 // 납작한 웅덩이

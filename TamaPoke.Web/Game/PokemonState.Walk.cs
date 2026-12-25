@@ -22,7 +22,8 @@ public sealed partial class PokemonState
     private double _eventMessageMs;
 
     [JsonIgnore] public bool IsWalking { get; private set; }
-    [JsonIgnore] public bool CanStartWalk => !IsBattleOpen && !IsAnyMiniGameOpen && !IsCeremony;
+    // 알은 돌아다니지 않으므로, 같이 걸을 파티 포켓몬이 있을 때만 나갑니다.
+    [JsonIgnore] public bool CanStartWalk => !IsBattleOpen && !IsAnyMiniGameOpen && !IsCeremony && !IsSwapMode && (!IsEgg || Party.Count > 0);
     [JsonIgnore] public string? EventMessage { get; private set; }
     [JsonIgnore] public Action<string, string>? SendNotification { get; set; }
 

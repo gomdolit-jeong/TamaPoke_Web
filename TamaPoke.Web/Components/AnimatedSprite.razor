@@ -27,10 +27,10 @@ else if (_strip is not null)
     [Parameter] public int Row { get; set; } = PokemonAnim.ROW_FRONT;
     [Parameter] public double Scale { get; set; } = 3;
 
-    // 값이 있으면 대기 모션의 칸이 이 크기(px)에 맞도록 배율을 정합니다. (진화 장면)
+    // 값이 있으면 몸이 이 크기(px)와 비슷해지는 정수 배율로 그립니다. Scale보다 크게는 그리지 않습니다. (진화·작별 장면)
     [Parameter] public double? FitBox { get; set; }
 
-    // 값이 있으면 배틀 화면입니다. 몸이 이 자리(서 있는 자리 기준 px)보다 큰 포켓몬만 Scale보다 작게 그리고, 자리를 벗어난 만큼 옮깁니다.
+    // 값이 있으면 배틀 화면입니다. 몸이 이 자리(서 있는 자리 기준 px)보다 큰 포켓몬만 Scale보다 작은 정수 배율로 그리고, 자리를 벗어난 만큼 옮깁니다.
     [Parameter] public SpriteArea? FitArea { get; set; }
     [Parameter] public bool Flipped { get; set; }
 
@@ -91,15 +91,16 @@ else if (_strip is not null)
             string sinkStyle = "";
             if (FitBox is double box)
             {
-                var (idleWidth, idleHeight) = await Loader.GetIdleFrameSizeAsync(path);
-                fitScale = box / Math.Max(idleWidth, idleHeight);
+                // 걷다가 돌아서도 크기가 바뀌지 않게 늘 대기 모션의 앞모습으로 잽니다.
+                var body = await Loader.GetBodyAsync(path, PokemonAnim.IDLE, PokemonAnim.ROW_FRONT);
+                fitScale = Math.Min(Scale, WholeScale(box / Math.Max(body.Width, body.Height)));
             }
             else if (FitArea is { } area)
             {
                 var body = await Loader.GetBodyAsync(path, PokemonAnim.IDLE, Row);
-                fitScale = Math.Min(Scale, Math.Min(area.Width / body.Width, area.Height / body.Height));
-                int down = ShiftInto(area.Top, area.Bottom, body.Top * fitScale, body.Bottom * fitScale);
-                shift = (ShiftInto(area.Left, area.Right, body.Left * fitScale, body.Right * fitScale), down);
+                fitScale = Math.Min(Scale, WholeScale(Math.Min(area.Width / body.Width, area.Height / body.Height)));
+                int down = ShiftInto(area.Top, area.Bottom, body.Top * fitScale, body.Bottom * fitScale, 0);
+                shift = (ShiftInto(area.Left, area.Right, body.Left * fitScale, body.Right * fitScale, 0.5), down);
                 if (Action == PokemonAnim.FAINT && strip.Action != PokemonAnim.FAINT)
                 {
                     double ground = Math.Max(body.Bottom, (GROUND * Scale - down) / fitScale);
@@ -180,9 +181,20 @@ else if (_strip is not null)
 
     private string PlaceStyle => _shift is { } shift ? $"left:{shift.X}px;top:{shift.Y}px;{_sinkStyle}" : "";
 
-    // [from, to]가 [low, high] 안에 들어오도록 옮길 거리
-    private static int ShiftInto(double low, double high, double from, double to) =>
-        (int)Math.Round(from < low ? low - from : to > high ? high - to : 0);
+    // 배율을 가까운 정수로 (비율로 더 가까운 쪽: 1.4배 → 1, 1.5배 → 2). 1.7배처럼 어중간하면 점이 1px·2px로 섞여 그림이 일그러져 보입니다.
+    private static double WholeScale(double scale)
+    {
+        int whole = Math.Max(1, (int)scale);
+        return scale * scale >= whole * (whole + 1) ? whole + 1 : whole;
+    }
+
+    // [from, to]가 [low, high] 안에 들어오도록 옮길 거리. 자리보다 크면 넘치는 만큼을 keep 비율로 나눕니다.
+    // (0: 앞쪽을 맞추고 뒤쪽만 넘침 - 머리는 보이고 발치가 아래 칸에 가려짐, 0.5: 양쪽으로 반씩)
+    private static int ShiftInto(double low, double high, double from, double to, double keep)
+    {
+        double over = to - from - (high - low);
+        return (int)Math.Round(over > 0 ? low - over * keep - from : from < low ? low - from : to > high ? high - to : 0);
+    }
 
     // 보통 포켓몬의 발끝 높이 (서 있는 자리에서 아래로, 원본 점). 떠 있는 포켓몬도 여기까지 내려간 뒤에 사라집니다.
     private const double GROUND = 7;

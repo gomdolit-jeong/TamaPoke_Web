@@ -58,7 +58,12 @@ public static partial class ArenaNames
         _ => "",
     };
 
+    // 순위표에 올릴 닉네임: 세이브에 정해 둔 것, 없으면 지난 기록의 것
+    public static string? Of(PokemonState pet, string? recorded) => Check(pet.ArenaNickname) == NicknameProblem.None ? pet.ArenaNickname : recorded;
+
     // 닉네임이 없으면 "트레이너 #AB12"로 보여 줍니다.
+    public static string Display(string? nickname, string tag) => string.IsNullOrEmpty(nickname) ? L.F("web.arena.trainer", tag) : nickname;
+
     public static string Display(ArenaEntry entry) =>
-        string.IsNullOrEmpty(entry.Nickname) ? L.F("web.arena.trainer", entry.Tag) : entry.Nickname;
+        entry.IsBot ? "🤖 " + L.T($"web.arena.bot.{entry.Tag}") : Display(entry.Nickname, entry.Tag);
 }

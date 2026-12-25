@@ -103,6 +103,23 @@ public sealed partial class PokemonState
 
         BattleMessage = L.F("web.arena.points", (change >= 0 ? "+" : "") + change, result.Points);
         await Task.Delay(2500);
+
+        // 이번 주에 처음 닿은 등급의 보상
+        foreach (string line in ClaimTiers(RankTiers.ARENA, result.Points)) await ShowPrizeAsync(line);
+    }
+
+    // 이긴 보상: 하루 DAILY_ARENA_WINS승까지 상자 하나, 그날 첫 승은 메가스톤 조각도
+    private async Task GiveArenaPrizeAsync()
+    {
+        if (!TakeDaily(RankTiers.ARENA, DAILY_ARENA_WINS)) return;
+        await ShowPrizeAsync(L.F("web.reward.got", OpenBoxes(1, PotionBox)));
+        if (TakeDailyFirst(RankTiers.ARENA)) await ShowPrizeAsync(L.F("web.arena.firstWin", GiveSureShard(RankTiers.ARENA)));
+    }
+
+    private async Task ShowPrizeAsync(string message)
+    {
+        BattleMessage = message;
+        await Task.Delay(2200);
     }
 
     // 도망은 기권으로, 진 것과 같습니다.

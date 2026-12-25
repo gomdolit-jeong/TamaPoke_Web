@@ -41,9 +41,8 @@ public static partial class MoveFx
             """,
         ["claw"] = "Scratch|Fury Swipes|Crush Claw|Shadow Claw|Dragon Claw|Metal Claw|Dire Claw|Multi-Attack|Population Bomb",
         ["slash"] = """
-            Slash|Cut|False Swipe|Night Slash|Leaf Blade|Solar Blade|Psycho Cut|Psyblade|Air Slash|Air Cutter|Aerial Ace|Sacred Sword|Secret Sword|Razor Shell|
-            Aqua Cutter|Tachyon Cutter|Bitter Blade|Stone Axe|Kowtow Cleave|Mighty Cleave|Fury Cutter|Karate Chop|Throat Chop|Brick Break|Wing Attack|
-            Steel Wing|Razor Wind|Spacial Rend|Brutal Swing|Darkest Lariat
+            Slash|Cut|False Swipe|Night Slash|Leaf Blade|Solar Blade|Psyblade|Aerial Ace|Sacred Sword|Secret Sword|Razor Shell|Bitter Blade|Stone Axe|Kowtow Cleave|Mighty Cleave|Fury Cutter|Karate Chop|Throat Chop|Brick Break|Wing Attack|
+            Steel Wing|Spacial Rend|Brutal Swing|Darkest Lariat
             """,
         ["cross"] = "X-Scissor|Cross Poison|Cross Chop|Dual Chop|Guillotine|Vise Grip|Dual Wingbeat",
         ["punch"] = """
@@ -70,15 +69,16 @@ public static partial class MoveFx
 
         // 날아가는 기술
         ["stream"] = """
-            Ember|Flamethrower|Incinerate|Water Gun|Hydro Pump|Bubble|Bubble Beam|Scald|Water Spout|Steam Eruption|Hydro Steam|Octazooka|Powder Snow|Frost Breath|
-            Freeze-Dry|Dragon Breath|Dragon Rage|Smog|Clear Smog|Acid|Acid Spray|Apple Acid|Belch|Mud-Slap|Mud Shot|Struggle Bug|String Shot|Sand Attack|Toxic|
-            Poison Gas|Toxic Thread|Venom Drench|Make It Rain
+            Ember|Incinerate|Water Gun|Bubble|Bubble Beam|Octazooka|Powder Snow|Frost Breath|Freeze-Dry|Dragon Breath|Dragon Rage|Smog|Clear Smog|Acid|Acid Spray|
+            Mud-Slap|Mud Shot|Struggle Bug|String Shot|Sand Attack|Toxic|Poison Gas|Toxic Thread|Venom Drench|Make It Rain
             """,
+        ["torrent"] = "Flamethrower|Hydro Pump|Scald|Water Spout|Steam Eruption|Hydro Steam|Apple Acid|Belch",
         ["shots"] = """
             Bullet Seed|Pin Missile|Spike Cannon|Icicle Spear|Ice Shard|Twineedle|Poison Sting|Water Shuriken|Bone Club|Bonemerang|Bone Rush|Pay Day|Swift|Barrage|
             Thousand Arrows|Dragon Darts|Barb Barrage|Attack Order|Spirit Shackle|Infestation|Meteor Assault|Snipe Shot|Magical Leaf|Anchor Shot|Gear Grind|
-            Ivy Cudgel|Fling|Present|Trump Card|Vacuum Wave
+            Ivy Cudgel|Fling|Present|Trump Card
             """,
+        ["cutter"] = "Air Slash|Air Cutter|Razor Wind|Psycho Cut|Aqua Cutter|Tachyon Cutter|Vacuum Wave",
         ["orb"] = "Gunk Shot|Natural Gift|Volt Switch|Stored Power|Psyshock",
         ["beam"] = """
             Solar Beam|Hyper Beam|Ice Beam|Aurora Beam|Psybeam|Signal Beam|Flash Cannon|Charge Beam|Moongeist Beam|Eternabeam|Dynamax Cannon|Dragon Pulse|
@@ -90,25 +90,29 @@ public static partial class MoveFx
             Sonic Boom|Sparkling Aria|Astonish|Roar of Time|Growl|Screech|Metal Sound|Noble Roar|Confide|Parting Shot|Supersonic
             """,
         ["drain"] = "Absorb|Mega Drain|Giga Drain|Leech Life|Draining Kiss|Dream Eater|Oblivion Wing|Matcha Gotcha|Leech Seed",
-        ["thunder"] = """
-            Thunder Shock|Thunderbolt|Thunder|Discharge|Shock Wave|Thunder Cage|Wildbolt Storm|Rising Voltage|Thunderclap|Thunder Wave|Parabolic Charge|Electroweb
-            """,
+        ["spark"] = "Thunder Shock|Thunder Wave|Shock Wave|Electroweb|Parabolic Charge",
+        ["thunder"] = "Thunderbolt|Thunder|Discharge|Thunder Cage|Wildbolt Storm|Rising Voltage|Thunderclap",
         ["rings"] = """
-            Confusion|Psychic|Extrasensory|Psywave|Future Sight|Synchronoise|Mirror Coat|Night Shade|Hex|Dark Pulse|Psystrike|Psycho Boost|Mystical Power|
-            Expanding Force|Lumina Crash|Hyperspace Hole|Nature’s Madness|Ruination|Night Daze|Malignant Chain|Hypnosis|Kinesis|Eerie Impulse|Dark Void|Confuse Ray|Last Respects
+            Confusion|Psychic|Extrasensory|Psywave|Future Sight|Synchronoise|Mirror Coat|Psystrike|Psycho Boost|Mystical Power|Expanding Force|Lumina Crash|
+            Hyperspace Hole
             """,
+        ["gloom"] = "Dark Pulse|Night Daze|Night Shade|Hex|Last Respects|Ruination|Malignant Chain|Dark Void",
         ["leaves"] = "Razor Leaf|Leaf Storm|Leafage|Petal Dance|Flower Trick|Fiery Dance|Feather Dance",
         ["wind"] = """
             Gust|Whirlwind|Twister|Hurricane|Fire Spin|Heat Wave|Magma Storm|Sand Tomb|Whirlpool|Leaf Tornado|Petal Blizzard|Silver Wind|Ominous Wind|Fairy Wind|
             Icy Wind|Blizzard|Glaciate|Aeroblast|Bleakwind Storm|Sandsear Storm|Springtide Storm
             """,
         ["wave"] = "Surf|Muddy Water|Brine|Sludge Wave",
-        ["blast"] = """
-            Explosion|Self-Destruct|Eruption|Fire Blast|Lava Plume|Burn Up|Flame Burst|Inferno|Overheat|Blue Flare|Fusion Flare|Mind Blown|Shell Trap|Seed Flare|
-            Sacred Fire|Raging Fury|Final Gambit|Metal Burst|Dazzling Gleam|Searing Shot|Sheer Cold|Doom Desire|Judgment|Tera Starstorm|Smokescreen|Flash
-            """,
+        ["blast"] = "Flame Burst|Metal Burst|Smokescreen",
+        ["bigBlast"] = "Explosion|Self-Destruct|Mind Blown|Shell Trap|Final Gambit|Doom Desire|Seed Flare",
+        ["gleam"] = "Dazzling Gleam|Judgment|Tera Starstorm|Nature’s Madness|Flash",
+        ["freeze"] = "Sheer Cold",
+        ["fireBlast"] = "Fire Blast",
+        ["inferno"] = "Overheat|Eruption|Inferno|Blue Flare|Fusion Flare|Burn Up|Searing Shot|Lava Plume|Sacred Fire|Raging Fury",
 
         // 변화 기술: 상대에게
+        ["hypno"] = "Hypnosis|Kinesis|Eerie Impulse",
+        ["wisps"] = "Will-O-Wisp|Confuse Ray",
         ["powder"] = "Poison Powder|Sleep Powder|Stun Spore|Spore|Cotton Spore|Sweet Scent|Magic Powder|Rage Powder",
         ["notes"] = "Sing|Grass Whistle|Perish Song",
         ["hearts"] = "Charm|Attract|Captivate|Lovely Kiss|Sweet Kiss|Baby-Doll Eyes|Fake Tears|Tearful Look|Aromatic Mist|Decorate",
@@ -138,7 +142,8 @@ public static partial class MoveFx
         PokemonType.Fire or PokemonType.Water or PokemonType.Ice => "stream",
         PokemonType.Electric => "thunder",
         PokemonType.Grass => "leaves",
-        PokemonType.Psychic or PokemonType.Dark => "rings",
+        PokemonType.Psychic => "rings",
+        PokemonType.Dark => "gloom",
         PokemonType.Flying => "wind",
         PokemonType.Dragon or PokemonType.Steel => "beam",
         PokemonType.Ground => "quake",
@@ -147,7 +152,7 @@ public static partial class MoveFx
     };
 
     // 제자리에서 쏘아 보내는 장면 (물리 기술이라도 때리는 모션 대신 쏘는 모션을 씁니다)
-    private static readonly HashSet<string> Ranged = ["stream", "shots", "orb", "beam", "voice", "leaves", "wave", "wind"];
+    private static readonly HashSet<string> Ranged = ["stream", "torrent", "shots", "cutter", "orb", "beam", "voice", "leaves", "wave", "wind", "gloom", "inferno"];
 
     [GeneratedRegex(@"\b(Ball|Bomb|Sphere|Orb|Cannon|Blast|Pulse|Puff)\b")]
     private static partial Regex OrbWords();

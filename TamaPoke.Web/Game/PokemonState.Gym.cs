@@ -264,13 +264,17 @@ public sealed partial class PokemonState
         BattleMessage = L.T("battle.gym.prize");
         await Task.Delay(2000);
 
-        AddItem(ItemDex.HyperPotion, _isGymRematch ? GYM_REMATCH_PRIZE_POTIONS : GYM_PRIZE_POTIONS);
-        AddItem(ItemDex.MonsterBall, _isGymRematch ? GYM_REMATCH_PRIZE_BALLS : GYM_PRIZE_BALLS);
+        // 이미 이긴 관장은 하루 DAILY_GYM_REMATCHES번까지만 고급상처약과 조각을 주고, 그 뒤로는 상처약을 줍니다.
+        bool isFullPrize = !_isGymRematch || TakeDaily(GYM, DAILY_GYM_REMATCHES);
+        string potion = isFullPrize ? ItemDex.HyperPotion : ItemDex.Potion;
+        int potions = _isGymRematch ? GYM_REMATCH_PRIZE_POTIONS : GYM_PRIZE_POTIONS, balls = _isGymRematch ? GYM_REMATCH_PRIZE_BALLS : GYM_PRIZE_BALLS;
+        AddItem(potion, potions);
+        AddItem(ItemDex.MonsterBall, balls);
 
-        BattleMessage = L.F("battle.gym.prizeItems", L.T($"item.{ItemDex.HyperPotion}.name"), L.T($"item.{ItemDex.MonsterBall}.name"));
+        BattleMessage = L.F("battle.gym.prizeItems", L.T($"item.{potion}.name"), potions, L.T($"item.{ItemDex.MonsterBall}.name"), balls);
         await Task.Delay(2500);
 
-        string? shardMessage = GiveMegaShards(_isGymRematch ? GYM_REMATCH_SHARDS : GYM_SHARDS);
+        string? shardMessage = isFullPrize ? GiveMegaShards(_isGymRematch ? GYM_REMATCH_SHARDS : GYM_SHARDS) : null;
         if (shardMessage is not null)
         {
             BattleMessage = shardMessage;

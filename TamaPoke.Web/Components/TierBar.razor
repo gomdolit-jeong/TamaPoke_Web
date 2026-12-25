@@ -1,0 +1,53 @@
+@using TamaPoke.Web.Game
+@using TamaPoke.Web.Utils
+@inject Loc Loc
+
+@* 이번 주 등급: 공 네 개에 닿아야 할 기록을 적고, 닿은 등급은 ✓로 표시합니다. 공을 누르면 아래에 그 등급의 보상이 나옵니다. *@
+<h3 class="tier-title">🏅 @Loc.T("web.tier.title")</h3>
+<div class="tier-bar" role="group" aria-label="@Loc.T("web.tier.title")">
+    @foreach (var item in RankTiers.All)
+    {
+        var tier = item;
+        bool done = tier <= Reached;
+        <button type="button" class="tier-cell @RankTiers.Css(tier) @(done ? "is-done" : "")" aria-pressed="@(tier == Shown ? "true" : "false")" @onclick="() => _picked = tier">
+            <span class="tier-ball" aria-hidden="true"></span>
+            <strong>@RankTiers.Name(tier)</strong>
+            <span>@(done ? "✓ " : "")@Need(tier)</span>
+        </button>
+    }
+</div>
+<p class="tier-reward">
+    <strong>@RankTiers.Name(Shown)</strong> @RewardText
+    @if (Shown <= Reached) {<em>@Loc.T("web.tier.got")</em>}
+</p>
+@if (NeedNote is not null)
+{
+    <p class="party-note">@NeedNote</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public required PokemonState Pet { get; set; }
+    [Parameter, EditorRequired] public required string Game { get; set; }
+
+    [Parameter, EditorRequired] public required Func<RankTier, string> Need { get; set; } // 등급에 닿는 기록 (예: "1080점", "4:18")
+    [Parameter] public string? NeedNote { get; set; }
+
+    private RankTier _picked;
+
+    private RankTier Reached => Pet.WeeklyTierOf(Game);
+
+    // 고르지 않았으면 다음에 닿을 등급
+    private RankTier Shown => _picked != RankTier.None ? _picked : Reached == RankTier.Master ? RankTier.Master : Reached + 1;
+
+    private string RewardText
+    {
+        get
+        {
+            var reward = RankTiers.RewardOf(Shown);
+            var items = new List<(string Name, int Count)> { (Loc.T($"item.{ItemDex.MonsterBall}.name"), reward.Balls), (Loc.T($"item.{reward.Potion}.name"), reward.Potions) };
+            if (reward.Shards > 0) items.Add((Pet.ShardRewardName, reward.Shards));
+            // 조각 대신 고급상처약을 받을 때는 한데 묶어 적습니다.
+            return string.Join(" · ", items.GroupBy(i => i.Name).Select(g => string.Format(Loc.T("web.reward.count"), g.Key, g.Sum(i => i.Count))));
+        }
+    }
+}

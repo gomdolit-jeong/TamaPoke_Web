@@ -2,7 +2,7 @@ namespace TamaPoke.Web.Game;
 
 // 디펜스 준비: 후보 풀에서 이번 판의 포켓몬(진화 계열)을 뽑고, 적 포켓몬과 스프라이트, 타입 상성을 준비합니다.
 // 능력치와 기술은 서바이벌과 같은 기준(Lv.50, 개체값 15, SurvivalService.PickFor)입니다. 육성 데이터는 쓰지 않습니다.
-public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalService survival)
+public sealed class DefenseService(CloudSave cloud, PokemonDex dex, SkillDex skills, SurvivalService survival)
 {
     private const int ROSTER_SIZE = 12;
     private const int BASE_GENE = 15;
@@ -35,6 +35,7 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
                 ["bench"] = Utils.L.T("web.defense.bench"),
                 ["place"] = Utils.L.T("web.defense.hint.place"),
                 ["move"] = Utils.L.T("web.defense.hint.move"),
+                ["gate"] = Utils.L.T("web.defense.hint.gate"),
                 ["boss"] = Utils.L.T("web.defense.boss"),
                 ["evolve"] = Utils.L.T("web.defense.evolve"),
                 ["star"] = Utils.L.T("web.defense.star"),
@@ -144,4 +145,61 @@ public sealed class DefenseService(PokemonDex dex, SkillDex skills, SurvivalServ
         double speed = Math.Clamp(0.9 + (info?.BaseSpeed ?? 50) * 0.006, 1.0, isBoss ? 1.1 : 1.6);
         return new DefenseEnemy(speciesId, dex.GetName(speciesId, Utils.L.Language), sprite, hp, speed, eff);
     }
+
+    // --- 랭킹 ---
+
+    private RankStore<DefenseEntry>? _ranks;
+    public RankStore<DefenseEntry> Ranks => _ranks ??= new(cloud, RankTiers.DEFENSE,
+        DefenseJsonContext.Default.DefenseEntry, DefenseJsonContext.Default.RankBoardDataDefenseEntry, entry => DefenseRules.Sanitize(entry, dex));
+
+    // 이번 주 내 기록보다 좋으면 저장합니다. 저장한 뒤의 순위표도 돌려줍니다. (한 웨이브도 못 막은 판은 부르는 쪽에서 거름)
+    public Task<(SubmitOutcome Outcome, RankBoard<DefenseEntry>? Board)> SubmitAsync(PokemonState pet, DefenseResult raw, int level)
+    {
+        var result = DefenseRules.Clamp(raw);
+        long score = DefenseRules.RankScore(result.Wave, result.Kills, level);
+        int species = result.Team.FirstOrDefault(pet.SpeciesId);
+        return Ranks.SubmitAsync(score, (uid, old) => new DefenseEntry
+        {
+            Uid = uid,
+            Tag = ArenaRules.TagFor(uid),
+            Nickname = ArenaNames.Of(pet, old?.Nickname),
+            SpeciesId = species,
+            Form = dex.HasForm(species, result.Form) ? result.Form : "",
+            Partners = [.. result.Team.Skip(1).Where(id => dex.Get(id) is not null).Take(DefenseRules.TEAM_SIZE - 1)],
+            Score = score,
+            Difficulty = level,
+            Wave = result.Wave,
+            Kills = result.Kills,
+        });
+    }
+
+#if DEBUG
+    // 로컬 테스트: 로그인 없이 가짜 트레이너 30명으로 랭킹 화면을 미리 봅니다.
+    public RankBoard<DefenseEntry>? SampleBoard()
+    {
+        var random = new Random(23);
+        int Species() => dex.PickWildSpecies([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        string[] names = ["AshKetchum", "MistyWater", "Speedy", "TankMode", "Lucky7", "NightOwl", "Volt", "LeafStorm"];
+        var top = Enumerable.Range(0, 30).Select(i =>
+        {
+            int level = random.Next(DefenseRules.Levels.Length), wave = random.Next(3, 60 - level * 11), kills = wave * random.Next(8, 20);
+            return new DefenseEntry
+            {
+                Uid = $"sample{i}",
+                Tag = $"#S{i:D3}",
+                Nickname = random.Next(4) == 0 ? null : names[random.Next(names.Length)],
+                SpeciesId = i == 0 ? 6 : Species(),
+                Form = i == 0 ? "Mega_X" : "",
+                Partners = [.. Enumerable.Range(0, random.Next(1, DefenseRules.TEAM_SIZE)).Select(_ => Species())],
+                Difficulty = level,
+                Wave = wave,
+                Kills = kills,
+                Score = DefenseRules.RankScore(wave, kills, level),
+            };
+        }).OrderByDescending(e => e.Score).ToList();
+        return new RankBoard<DefenseEntry>("sample", null, null, top);
+    }
+#else
+    public RankBoard<DefenseEntry>? SampleBoard() => null;
+#endif
 }

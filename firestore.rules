@@ -10,6 +10,8 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // 순위표 셋(arena·survival·defense)의 {season}은 주 번호(예: 2026-W52) 또는 역대(all)입니다.
+
     // 대전: 순위표는 누구나 읽을 수 있고(시작 화면 순위표), 쓰기는 본인 문서만 됩니다.
     // 목록은 한 번에 100명까지만 읽습니다. (앱이 쓰는 최대치, 컬렉션 전체를 긁어 가는 것을 막음)
     // 닉네임은 영어 글자와 숫자 3~12자(욕설은 앱에서 거름), 레벨은 1~100, 점수는 처음 1000점에서 시작하고, 한 번에 이기면 +2~40, 지면 -0~40까지만 바뀝니다. (10초에 한 번)
@@ -23,7 +25,7 @@ service cloud.firestore {
       allow update: if isOwner(uid) && validEntry() && validChange();
     }
 
-    // 서바이벌: 이번 주 최고 기록만 저장합니다. 순위는 저주 배수를 곱한 버틴 시간, 같으면 쓰러뜨린 수
+    // 서바이벌: 가장 좋은 기록만 저장합니다. 순위는 저주 배수를 곱한 버틴 시간, 같으면 쓰러뜨린 수
     // (score = 버틴 초 × (5 + 저주) × 100000 + 쓰러뜨린 수. 저주 1단계마다 버틴 시간 +20%, SurvivalRules.RankScore)
     // 더 좋은 기록으로만 바꿀 수 있고, 지난 저장에서 이번 기록의 시간만큼은 지나야 합니다.
     // 지난 기록은 저장된 score 대신 같은 식으로 다시 계산해서 비교합니다. (예전 식 score = 버틴 초 × 100000 + 쓰러뜨린 수로 저장된 기록도 공정하게)
@@ -65,13 +67,47 @@ service cloud.firestore {
       return d.timeSec * (5 + d.get('curse', 0)) * 100000 + d.kills;
     }
 
-    // 서바이벌에서 쓴 기술(번호) 또는 기술 레벨: 0~4개, 각각 1~high
+    // 서바이벌에서 쓴 기술(번호) 또는 기술 레벨, 디펜스에서 함께한 포켓몬: 0~4개, 각각 1~high
     function validMoveList(list, high) {
       return list is list && list.size() <= 4
         && (list.size() < 1 || inRange(list[0], 1, high))
         && (list.size() < 2 || inRange(list[1], 1, high))
         && (list.size() < 3 || inRange(list[2], 1, high))
         && (list.size() < 4 || inRange(list[3], 1, high));
+    }
+
+    // 디펜스: 가장 좋은 기록만 저장합니다. 순위는 막은 웨이브에 난이도 배수를 곱한 값, 같으면 쓰러뜨린 수
+    // (score = 웨이브 × 난이도 배수 × 100000 + 쓰러뜨린 수, DefenseRules.RankScore)
+    // 더 좋은 기록으로만 바꿀 수 있고, 지난 저장에서 웨이브마다 3초는 지나야 합니다. (2배속으로도 이보다 오래 걸림)
+    match /defense/{season}/players/{uid} {
+      allow get: if true; // 순위표는 누구나 읽을 수 있습니다. (시작 화면 순위표)
+      allow list: if request.query.limit <= 100; // 한 번에 100명까지만
+      allow create: if isOwner(uid) && validDefense();
+      allow update: if isOwner(uid) && validDefense()
+        && request.resource.data.score > resource.data.score
+        && request.time > resource.data.updatedAt + duration.value(request.resource.data.wave * 3, 's');
+    }
+
+    // 웨이브는 1~100, KO는 웨이브마다 50 이하, 난이도는 0~3단계
+    // speciesId는 데미지를 가장 많이 준 포켓몬, partners는 함께한 포켓몬 0~4마리
+    function validDefense() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['tag', 'nickname', 'speciesId', 'form', 'partners', 'score', 'difficulty', 'wave', 'kills', 'updatedAt'])
+        && d.keys().hasAll(['tag', 'speciesId', 'form', 'partners', 'score', 'difficulty', 'wave', 'kills', 'updatedAt'])
+        && d.tag is string && d.tag.size() <= 12
+        && (!('nickname' in d) || (d.nickname is string && d.nickname.matches('^[A-Za-z0-9]{3,12}$')))
+        && inRange(d.speciesId, 1, 1025)
+        && d.form is string && d.form.size() <= 40
+        && validMoveList(d.partners, 1025)
+        && inRange(d.difficulty, 0, 3)
+        && inRange(d.wave, 1, 100)
+        && inRange(d.kills, 0, (d.wave + 1) * 50)
+        // 난이도 배수는 쉬움 16·보통 20·어려움 26·매우 어려움 35 (DefenseRules.Levels의 Rank와 같게)
+        && ((d.difficulty == 0 && d.score == d.wave * 16 * 100000 + d.kills)
+            || (d.difficulty == 1 && d.score == d.wave * 20 * 100000 + d.kills)
+            || (d.difficulty == 2 && d.score == d.wave * 26 * 100000 + d.kills)
+            || (d.difficulty == 3 && d.score == d.wave * 35 * 100000 + d.kills))
+        && d.updatedAt == request.time;
     }
 
     function isOwner(uid) {
