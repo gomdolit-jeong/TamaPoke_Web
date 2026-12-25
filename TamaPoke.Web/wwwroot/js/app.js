@@ -71,35 +71,85 @@ window.tamaPoke = {
     },
 };
 
-// 화면 크기(PC): 기기마다 다르게 쓰도록 세이브가 아니라 이 브라우저에 저장합니다. 화면이 뜨기 전에 바로 적용합니다.
+// 화면 크기(PC): 기기마다 다르게 쓰도록 세이브가 아니라 이 브라우저에 저장합니다. 0이면 자동으로, 창에 맞춰 키웁니다.
 const UI_SCALE_KEY = "tamapoke.uiScale";
+let uiScale = 0;
+try {
+    const saved = parseFloat(localStorage.getItem(UI_SCALE_KEY));
+    if (saved >= 0.5 && saved <= 2) uiScale = saved;
+} catch {
+    // 저장을 읽을 수 없으면 자동으로 둡니다.
+}
 
-window.tamaPoke.getUiScale = () => {
-    try {
-        const scale = parseFloat(localStorage.getItem(UI_SCALE_KEY));
-        return scale >= 0.5 && scale <= 2 ? scale : 1;
-    } catch {
-        return 1;
-    }
-};
+window.tamaPoke.getUiScale = () => uiScale;
 
 window.tamaPoke.setUiScale = (scale) => {
-    document.documentElement.style.setProperty("--tp-ui-scale", String(scale));
+    uiScale = scale;
+    fitLayout();
     try {
-        if (scale === 1) localStorage.removeItem(UI_SCALE_KEY);
+        if (scale === 0) localStorage.removeItem(UI_SCALE_KEY);
         else localStorage.setItem(UI_SCALE_KEY, String(scale));
     } catch {
         // 저장이 막혀 있어도 이번 화면에는 적용됩니다.
     }
 };
 
-// 지금 실제로 적용된 배율 (휴대폰 화면에서는 적용하지 않으므로 1). 미니게임 마우스 위치를 맞출 때 씁니다.
-window.tamaPoke.layoutZoom = () => {
-    const layout = document.querySelector(".pet-layout");
-    return (layout && parseFloat(getComputedStyle(layout).zoom)) || 1;
+// 창에 맞는 배율과 게임판 높이를 정해 CSS로 넘깁니다. 크기는 모두 배율 1일 때의 px입니다.
+const FIT = {
+    margin: 16, footer: 50,  // 양옆 여백 / 아래쪽 글과 위아래 여백 (배율과 상관없음)
+    game: 328,               // 게임판 320 + 메뉴와의 사이 8
+    height: [347, 399, 440], // 게임판 높이: 배틀에서 말풍선 줄을 접었을 때 / 다 보일 때 / 무대가 정사각형이 될 때
+    menu: [120, 560],        // 메뉴 너비와 높이
+    title: [464, 424],       // 시작 화면 왼쪽 그림의 너비와 높이
+    ranks: [288, 830],       // 순위표 272 + 사이 16, 세 게임의 1~3위가 다 찼을 때의 높이
+    board: 292,              // 배틀·미니게임 판
+    phone: [38, 241],        // 휴대폰: 판의 양옆 / 위아래에 있는 것들 (이름, 기분, 아래쪽 글, 탭 바)
 };
 
-document.documentElement.style.setProperty("--tp-ui-scale", String(window.tamaPoke.getUiScale()));
+const fitLayout = () => {
+    const root = document.documentElement.style, dot = 0.5 / (window.devicePixelRatio || 1), isPhone = window.innerWidth < 464;
+    // 도트 한 점(1~3px)이 화면 픽셀에 고르게 떨어지는 배율만 씁니다. (어중간하면 점마다 크기가 달라 그림이 일그러져 보임)
+    const snap = (scale) => Math.max(1, Math.floor(scale / dot + 0.001) * dot);
+    const w = window.innerWidth - FIT.margin, h = window.innerHeight - FIT.footer;
+    // 글이 많은 메뉴와 안쪽 창(도감, 설정 등)은 게임판보다 조금 덜 키워서 한눈에 더 많이 보이게 합니다.
+    const inner = (scale) => snap(Math.min(scale * 0.8, h / FIT.menu[1]));
+
+    let game = isPhone ? 1 : uiScale, panel = Math.min(game, snap(h / FIT.menu[1]));
+    if (!game) {
+        game = snap(h / FIT.height[1]);
+        if (game === 1) game = snap(h / FIT.height[0]); // 낮은 창(작은 노트북)은 말풍선 줄을 접더라도 키웁니다.
+        while (game > 1 && FIT.game * game + FIT.menu[0] * inner(game) > w) game = Math.max(1, game - dot);
+        panel = inner(game);
+    }
+    root.setProperty("--tp-ui-scale", String(game));
+    root.setProperty("--tp-panel-scale", String(panel / game)); // 게임판 안에서 다시 줄이는 비율
+    root.setProperty("--tp-device-h", `${Math.floor(Math.min(FIT.height[2], Math.max(FIT.height[0], h / game)))}px`);
+    root.setProperty("--tp-board-talk", isPhone || h / game >= FIT.height[1] ? "flex" : "none");
+    root.setProperty("--tp-window-w", `${window.innerWidth / panel}px`);
+    root.setProperty("--tp-window-h", `${window.innerHeight / panel}px`);
+
+    // 시작 화면: 왼쪽 그림이 순위표보다 너무 커 보이지 않게 1.6배까지만 키웁니다.
+    const limit = uiScale || Infinity, ranks = snap(h / FIT.ranks[1]);
+    const title = snap(Math.min((w - FIT.ranks[0] * ranks) / FIT.title[0], h / FIT.title[1], ranks * 1.6));
+    root.setProperty("--tp-rank-scale", String(Math.min(limit, ranks)));
+    root.setProperty("--tp-title-scale", String(Math.min(limit, title)));
+
+    root.setProperty("--tp-arena-scale", String(Math.max(0.9, Math.min(window.innerWidth - FIT.phone[0], window.innerHeight - FIT.phone[1]) / FIT.board)));
+};
+
+// 미니게임: 누른 곳을 게임판 좌표(288x288)로 바꿉니다. 판이 화면에 맞춰 커지므로 지금 보이는 크기로 잽니다.
+window.tamaPoke.arenaPoint = (x, y) => {
+    const arena = document.querySelector(".game-arena");
+    if (!arena) return [0, 0];
+    const box = arena.getBoundingClientRect(), zoom = parseFloat(getComputedStyle(arena.closest(".pet-layout")).zoom) || 1;
+    // 확대(zoom)한 상자의 위치와 크기를 확대 전 값으로 알려 주는 브라우저가 있어서(예전 사파리), 그때는 확대한 값으로 바꿉니다.
+    const fix = Math.abs(box.width - arena.offsetWidth) < 1 ? zoom : 1, unit = box.width * fix / arena.offsetWidth;
+    return [(x - box.left * fix) / unit - arena.clientLeft, (y - box.top * fix) / unit - arena.clientTop];
+};
+
+// 화면이 뜨기 전에 바로 맞추고, 창 크기가 바뀌면 다시 맞춥니다.
+fitLayout();
+window.addEventListener("resize", fitLayout);
 
 // 산책 화면에서는 오른쪽 버튼을 화면 옮기기에 쓰므로 브라우저 메뉴를 막습니다. (휴대폰 길게 누르기도 포함)
 document.addEventListener("contextmenu", (e) => {

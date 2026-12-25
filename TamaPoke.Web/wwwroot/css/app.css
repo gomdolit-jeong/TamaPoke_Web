@@ -3753,13 +3753,7 @@ nav.pet-menu .menu-arena {
         padding: 0;
     }
 
-/* 화면 크기 (설정, PC 전용): 게임 화면과 메뉴만 키우거나 줄입니다. 산책 화면은 그대로입니다. */
-@media (min-width: 464px) {
-    .pet-layout {
-        zoom: var(--tp-ui-scale, 1);
-    }
-}
-
+/* 화면 크기는 PC에서만 고릅니다. */
 @media (max-width: 463px) {
     .setting-desktop-only {
         display: none;
@@ -4908,4 +4902,173 @@ nav.pet-menu .menu-arena {
     font-size: 14px;
     line-height: 1.5;
     text-align: center;
+}
+
+/* ===== 화면을 넓게 쓰기 =====
+   배율과 높이(--tp-...)는 js/app.js의 fitLayout이 창 크기에 맞춰 정합니다. 산책·서바이벌·디펜스는 따로 창을 다 씁니다. */
+.page:has(.pet-layout),
+.page:has(.title-layout) {
+    max-width: none;
+}
+
+/* 게임판이 길어지면 그 안의 무대, 배틀, 창(도감, 설정 등)이 남는 자리를 모두 씁니다. */
+.pet-device {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: var(--tp-device-h, 0);
+}
+
+    .pet-device > * {
+        flex: none;
+    }
+
+    .pet-device > .pet-stage {
+        flex: 1 0 180px;
+    }
+
+    .pet-device > .pet-panel:not(.arena-panel) {
+        flex: 1 1 15.5rem;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+    }
+
+    /* 도감은 위쪽(지방 고르기)을 두고 목록만 스크롤합니다. */
+    .pet-device > .pet-panel:has(> .dex-grid) {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+        .pet-device > .pet-panel > .dex-grid {
+            flex: 1 1 0;
+            align-content: start;
+            min-height: 0;
+            max-height: none;
+        }
+
+    .pet-device > .game-arena {
+        margin-top: auto;
+        margin-bottom: auto;
+    }
+
+    /* 창이 낮으면 배틀과 미니게임 동안에는 말풍선 줄을 접어서 판이 잘리지 않게 합니다. */
+    .pet-device:has(> .game-arena) > .pet-talk {
+        display: var(--tp-board-talk, flex);
+    }
+
+@media (min-width: 464px) {
+    .page:has(.pet-layout),
+    .page:has(.title-layout) {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .pet-layout {
+        grid-template-columns: 320px calc(7.5rem * var(--tp-panel-scale, 1));
+        zoom: var(--tp-ui-scale, 1);
+    }
+
+    .pet-menu,
+    .pet-device > .pet-panel {
+        zoom: var(--tp-panel-scale, 1);
+    }
+
+    /* 배틀은 그림(위) 크기는 두고 글과 버튼 자리(아래)를 늘립니다. */
+    .pet-device > .battle-arena {
+        flex: 1 0 288px;
+        height: auto;
+    }
+
+    .battle-message {
+        display: grid;
+        flex: 1 1 47px;
+        align-content: center;
+    }
+
+    .battle-buttons {
+        flex: 2 1 64px;
+        grid-template-columns: 100px 100px;
+        grid-auto-rows: 1fr;
+    }
+
+    .battle-overlay-menu > .battle-choice-grid {
+        flex: 0 1 100px;
+        grid-template-columns: 130px 130px;
+        grid-auto-rows: 1fr;
+    }
+
+    /* 확대한 만큼 창 크기를 나눠서 재야 화면 밖으로 나가지 않습니다. */
+    .pet-panel.arena-panel {
+        width: min(28rem, calc(var(--tp-window-w, 100vw) - 2rem));
+        height: min(30rem, calc(var(--tp-window-h, 100vh) - 3rem));
+    }
+
+    .pet-panel.arena-panel.survival-panel,
+    .pet-panel.arena-panel.defense-panel {
+        height: min(42rem, calc(var(--tp-window-h, 100vh) - 2rem));
+    }
+}
+
+/* 시작 화면: 왼쪽 그림과 순위표를 창에 맞춰 따로 키웁니다. (순위표가 훨씬 길 수 있어서) */
+@media (min-width: 761px) {
+    .title-layout {
+        grid-template-columns: calc(464px * var(--tp-title-scale, 1)) calc(17rem * var(--tp-rank-scale, 1));
+    }
+
+        .title-layout > .title-screen {
+            zoom: var(--tp-title-scale, 1);
+        }
+
+        .title-layout > .title-ranks {
+            zoom: var(--tp-rank-scale, 1);
+        }
+}
+
+/* 휴대폰: 화면 너비를 다 쓰고, 무대는 정사각형에 가깝게(배경의 점이 너무 커지지 않게), 창은 아래 탭 바 바로 위까지 씁니다. */
+@media (max-width: 463px) {
+    .pet-layout {
+        --free-height: calc(100vh - 8.5rem - env(safe-area-inset-bottom));
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    @supports (height: 100svh) {
+        .pet-layout {
+            --free-height: calc(100svh - 8.5rem - env(safe-area-inset-bottom)); /* 주소창이 보일 때의 높이 */
+        }
+    }
+
+    .pet-device {
+        min-height: min(100vw + 7.5rem, var(--free-height));
+    }
+
+        .pet-device .pet-mood {
+            font-size: 15px;
+        }
+
+        .pet-device .pet-actions button {
+            min-height: 3.25rem;
+            font-size: min(14px, 3.9vw);
+            white-space: nowrap;
+        }
+
+        .pet-device:has(> .pet-panel:not(.arena-panel)) {
+            min-height: var(--free-height);
+        }
+
+        .pet-device:has(> .game-arena) {
+            min-height: 0;
+        }
+
+        /* 배틀과 미니게임은 288px 판이라 통째로 늘리고, 늘어난 만큼 아래를 비워 둡니다. (아주 좁은 화면에서는 조금 줄입니다) */
+        .pet-device > .game-arena {
+            align-self: center;
+            margin-right: 0;
+            margin-left: 0;
+            margin-bottom: calc(292px * (var(--tp-arena-scale, 1) - 1));
+            transform: scale(var(--tp-arena-scale, 1));
+            transform-origin: top center;
+        }
 }

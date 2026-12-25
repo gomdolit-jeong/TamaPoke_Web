@@ -36,7 +36,7 @@
         <select value="@_uiScale.ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="ChangeUiScaleAsync">
             @foreach (double scale in UiScales)
             {
-                <option value="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)">@($"{scale * 100:0}%")</option>
+                <option value="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)">@(scale == 0 ? Loc.T("web.settings.uiScale.auto") : $"{scale * 100:0}%")</option>
             }
         </select>
     </label>
@@ -138,8 +138,8 @@
 
     private static Task LoadTestSaveAsync() => Task.CompletedTask;
 #endif
-    private static readonly double[] UiScales = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5];
-    private double _uiScale = 1;
+    private static readonly double[] UiScales = [0, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0]; // 0: 자동 (창에 맞춤)
+    private double _uiScale;
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,7 +164,7 @@
         Pet.NeedsSave = true;
         _notifyDenied = false;
         _defaultsRestored = true;
-        _uiScale = 1;
+        _uiScale = 0;
         await JS.InvokeVoidAsync("tamaPoke.setUiScale", _uiScale);
     }
 

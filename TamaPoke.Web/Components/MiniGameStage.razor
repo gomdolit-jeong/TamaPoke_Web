@@ -79,21 +79,19 @@
         _ => "bg_game_clean.png",
     };
 
-    // 설정의 화면 크기(CSS zoom)만큼 마우스 위치가 커져서 오므로, 게임판 좌표로 되돌립니다.
-    private double _zoom = 1;
-
-    protected override async Task OnInitializedAsync()
+    // 게임판은 창에 맞춰 커지므로, 화면에서 누른 위치를 게임판 좌표로 바꿉니다.
+    private void OnPointerMove(PointerEventArgs e)
     {
-        double zoom = await JS.InvokeAsync<double>("tamaPoke.layoutZoom");
-        _zoom = zoom > 0 ? zoom : 1;
+        double[] point;
+        try { point = ((IJSInProcessRuntime)JS).Invoke<double[]>("tamaPoke.arenaPoint", e.ClientX, e.ClientY); }
+        catch (JSException) { point = [e.OffsetX, e.OffsetY]; } // 배포 직후에 예전 app.js가 남아 있을 때
+        Pet.SetGamePointer(point[0], point[1]);
     }
-
-    private void OnPointerMove(PointerEventArgs e) => Pet.SetGamePointer(e.OffsetX / _zoom, e.OffsetY / _zoom);
 
     // 터치에는 마우스 이동이 없으니 누른 곳으로도 따라갑니다. 공은 가까이 있을 때 튕깁니다.
     private void OnPointerDown(PointerEventArgs e)
     {
-        Pet.SetGamePointer(e.OffsetX / _zoom, e.OffsetY / _zoom);
+        OnPointerMove(e);
         Pet.TapBall();
     }
 }
