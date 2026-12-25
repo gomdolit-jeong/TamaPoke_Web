@@ -1415,6 +1415,9 @@ class Game {
         if (e.hp <= 0) this.kill(e, w);
     }
 
+    // 살아 있는 보스 (나온 순서). 앞 보스를 잡기 전에 다음 보스가 나오면 둘 이상이 됩니다.
+    livingBosses() { return this.enemies.filter(e => e.rank === "boss" && !e.dying); }
+
     kill(e, w) {
         e.dying = true;
         e.dieMs = 220;
@@ -1430,7 +1433,7 @@ class Game {
 
         if (e.rank === "boss") {
             this.dropGem(e.x, e.y, "chest", 1); // value 1: 보스 상자 (지닌 물건과 레벨업)
-            this.bossRef = null;
+            if (this.bossRef === e) this.bossRef = null; // 앞 보스를 잡았을 때 방금 나온 보스의 등장 알림은 그대로
             return;
         }
         // 진화할 수 있는 기술이 있으면 엘리트도 상자를 떨어뜨립니다. (value 0: 진화만)
@@ -2535,14 +2538,13 @@ class Game {
             else dot(g.x, g.y, 4, "#9fe3ff");
         }
         // 적: 보통은 작은 빨간 점, 엘리트는 주황, 보스는 크게
-        let boss = null;
         for (const e of this.enemies) {
-            if (e.dying) continue;
-            if (e.rank === "boss") { boss = e; continue; }
+            if (e.dying || e.rank === "boss") continue;
             if (e.rank === "elite") dot(e.x, e.y, 5, "#ffa726");
             else dot(e.x, e.y, 3, e.rush ? "#ff9b5c" : "#ff5a5a");
         }
-        if (boss) {
+        const bosses = this.livingBosses();
+        for (const boss of bosses) {
             const dx = (boss.x - p.x) * k, dy = (boss.y - p.y) * k, d = Math.hypot(dx, dy);
             const pulse = 1 + 0.25 * Math.sin(this.time * 8);
             if (d <= r - 6) {
@@ -2587,8 +2589,8 @@ class Game {
         // 테두리: 보스가 있으면 붉게
         ctx.beginPath();
         ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
-        ctx.strokeStyle = boss ? "#ff4d4d" : "rgb(255 255 255 / 45%)";
-        ctx.lineWidth = boss ? 2.5 : 2;
+        ctx.strokeStyle = bosses.length > 0 ? "#ff4d4d" : "rgb(255 255 255 / 45%)";
+        ctx.lineWidth = bosses.length > 0 ? 2.5 : 2;
         ctx.stroke();
         return { left: cx - r, bottom: cy + r };
     }
@@ -2687,16 +2689,21 @@ class Game {
             this.outlinedText(`KO ${this.kills.toLocaleString()}`, profile.right - 4, clockY, "#ffcf6e");
         }
 
-        // 보스 체력 (시간 아래)
-        const boss = this.bossRef;
-        if (boss && !boss.dying) {
-            const barW = top ? Math.min(320, gap - 24) : profile.right - 8;
-            const bx = top ? clockX - barW / 2 : 8, by = clockY + (top ? 16 : 13);
+        // 보스 체력 (시간 아래). 둘 이상이면 나온 순서대로 아래로 쌓고, 어느 보스인지 왼쪽에 이름을 씁니다.
+        const bosses = this.livingBosses();
+        const rowW = top ? Math.min(320, gap - 24) : profile.right - 8, rowX = top ? clockX - rowW / 2 : 8;
+        ctx.font = `bold ${wide ? 12 : 10}px sans-serif`;
+        ctx.textAlign = "left";
+        const barY = clockY + (top ? 16 : 13), barStep = wide ? 17 : 14;
+        const nameW = bosses.length > 1 ? Math.min(rowW * 0.5, 8 + Math.max(...bosses.map(b => ctx.measureText(b.def.name ?? "").width))) : 0;
+        bosses.forEach((boss, i) => {
+            const barW = rowW - nameW, bx = rowX + nameW, by = barY + i * barStep;
+            if (nameW > 0) this.outlinedText(this.fitText(boss.def.name ?? "", nameW - 6), rowX, by + 5, "#ffffff");
             ctx.fillStyle = "rgb(20 24 40 / 85%)";
             ctx.fillRect(bx - 2, by, barW + 4, 10);
             ctx.fillStyle = "#ff4d4d";
             ctx.fillRect(bx, by + 2, barW * Math.max(0, boss.hp / boss.maxHp), 6);
-        }
+        });
 
         // 지도 아래: 이번 주 순위에서 다음 목표, 그 아래 연속 처치
         const below = this.drawRival(map.left, map.bottom + 8, wide);
@@ -2705,6 +2712,12 @@ class Game {
         // 강화: 넓은 화면은 기술 목록 바로 위, 휴대폰은 왼쪽 아래 (기술 목록 왼쪽까지)
         this.drawPassives(wide ? skills.left : 8, wide ? skills.top - 6 : H - 8, wide ? skills.right - skills.left : skills.left - 16);
 
+        // 가운데 알림 글자의 높이 (위에서부터 습격·진화·보스·아이템). 보스 막대 아래에 두고,
+        // 휴대폰 세로에서는 오른쪽의 지도·순위 상자·연속 처치 숫자를 가리지 않게 그 아래로 내립니다.
+        const tall = !wide && !landscape;
+        const swarmY = Math.max(76, barY + bosses.length * barStep + 10, tall ? below + 12 : 0);
+        const [evolveY, bossY, itemY] = (tall ? [44, 66, 88] : [28, 52, 76]).map(y => swarmY + y);
+
         // 아이템·떼 알림
         if (this.banner) {
             ctx.globalAlpha = Math.min(1, this.banner.t);
@@ -2712,9 +2725,9 @@ class Game {
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
-            ctx.strokeText(this.banner.text, W / 2, 152);
+            ctx.strokeText(this.banner.text, W / 2, itemY);
             ctx.fillStyle = this.banner.color;
-            ctx.fillText(this.banner.text, W / 2, 152);
+            ctx.fillText(this.banner.text, W / 2, itemY);
             ctx.globalAlpha = 1;
         }
 
@@ -2726,9 +2739,9 @@ class Game {
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
-            ctx.strokeText(text, W / 2, 128);
+            ctx.strokeText(text, W / 2, bossY);
             ctx.fillStyle = "#ff4d4d";
-            ctx.fillText(text, W / 2, 128);
+            ctx.fillText(text, W / 2, bossY);
             ctx.globalAlpha = 1;
         }
 
@@ -2740,9 +2753,9 @@ class Game {
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
-            ctx.strokeText(text, W / 2, 104);
+            ctx.strokeText(text, W / 2, evolveY);
             ctx.fillStyle = "#ffca28";
-            ctx.fillText(text, W / 2, 104);
+            ctx.fillText(text, W / 2, evolveY);
             ctx.globalAlpha = 1;
         }
 
@@ -2753,9 +2766,9 @@ class Game {
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
-            ctx.strokeText(this.setup.swarmText ?? "!", W / 2, 76);
+            ctx.strokeText(this.setup.swarmText ?? "!", W / 2, swarmY);
             ctx.fillStyle = "#ff6b4a";
-            ctx.fillText(this.setup.swarmText ?? "!", W / 2, 76);
+            ctx.fillText(this.setup.swarmText ?? "!", W / 2, swarmY);
             ctx.globalAlpha = 1;
         }
 
