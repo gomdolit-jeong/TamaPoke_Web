@@ -239,6 +239,14 @@ else
             </div>
         }
 
+        @if (_hasNewVersion)
+        {
+            <div class="pet-prompt">
+                <button type="button" class="pet-prompt-main" @onclick="ReloadThisTab">@Loc.T("web.update")</button>
+                <button type="button" @onclick="() => _hasNewVersion = false">@Loc.T("idle.later")</button>
+            </div>
+        }
+
         <div class="pet-actions">
             <button type="button" class="care-feed" disabled="@(!_pet.CanStartActivity)" aria-expanded="@(_pet.IsFeedMenuOpen ? "true" : "false")" @onclick="ToggleFeedMenu">
                 <img src="ui/icon_feed.png" alt="" /><span>@Loc.T("web.btn.feed")</span>
@@ -319,6 +327,7 @@ else
     private bool _isSurvivalOpen;
     private bool _isDefenseOpen;
     private bool _isOtherTabActive;
+    private bool _hasNewVersion;
     private const double CeremonySpriteSize = 110;
     private DotNetObjectReference<Home>? _pageRef;
     private bool _isSettingsOpen;
@@ -372,6 +381,7 @@ else
 
         _pageRef = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("tamaPoke.claimTab", _pageRef);
+        await JS.InvokeVoidAsync("tamaPoke.watchVersion", _pageRef);
     }
 
     private PokemonState PreparePet(PokemonState pet)
@@ -423,6 +433,14 @@ else
         _cts.Cancel();
         CloudSave.Suspend();
         _isOtherTabActive = true;
+        StateHasChanged();
+    }
+
+    // 켜 둔 사이에 새 버전이 올라왔습니다. (app.js) 새로고침해야 바뀌므로, 하던 것이 끝나면 버튼으로 물어봅니다.
+    [JSInvokable]
+    public void OnNewVersion()
+    {
+        _hasNewVersion = true;
         StateHasChanged();
     }
 

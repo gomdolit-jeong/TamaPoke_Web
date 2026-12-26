@@ -13,6 +13,25 @@ window.tamaPoke = {
         channel.postMessage("claim");
     },
 
+    // 켜 둔 사이에 새 버전이 올라오면 알립니다. 지금 버전과 서버에 있는 버전의 지문을 5분마다, 그리고 이 탭으로 돌아올 때 견줍니다.
+    watchVersion: (page) => {
+        let known = Blazor.runtime.getConfig().resources.hash;
+        const check = async () => {
+            try {
+                const response = await fetch("_framework/blazor.boot.json", { cache: "no-cache" });
+                if (!response.ok) return;
+                const { hash } = (await response.json()).resources;
+                if (hash === known) return;
+                known = hash;
+                await page.invokeMethodAsync("OnNewVersion");
+            } catch {
+                // 연결이 끊겼으면 다음에 다시 봅니다.
+            }
+        };
+        setInterval(check, 5 * 60 * 1000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    },
+
     requestNotificationPermission: async () => {
         if (!("Notification" in window)) return false;
         return (await Notification.requestPermission()) === "granted";
@@ -72,7 +91,7 @@ window.tamaPoke = {
 };
 
 // 이모지를 도트 그림으로 보여 주는 글꼴. 못 받으면 이모지가 그대로 나옵니다. (그림: tools/make_icons.mjs)
-const loadIconFont = () => {
+window.tamaPoke.loadIconFont = (address) => {
     // 사파리 몇 버전은 색이 든 글꼴을 못 그리거나 다른 글자의 색까지 바꿔 놓아서, 거기서는 이모지를 그대로 둡니다. (webkit.org/b/262223, 281739, 304249)
     // 아이폰의 다른 앱 안에서 열면 사파리 버전이 없어서 iOS 버전으로 봅니다.
     const agent = navigator.userAgent, found = agent.match(/Version\/(\d+\.\d+)/) ?? agent.match(/ OS (\d+_\d+)\S* like Mac/);
@@ -80,11 +99,10 @@ const loadIconFont = () => {
     if ([[17, 17.2], [18, 18.4], [26.2, 26.4]].some(([from, to]) => version >= from && version < to)) return;
 
     // 모든 굵기를 맡는 글꼴로 적어야, 굵은 글씨에서도 그림을 두껍게 덧칠하지 않습니다.
-    const font = new FontFace("TamaPoke Icons", "url(ui/icons.ttf?v=1)", { weight: "1 1000", unicodeRange: "U+2300-2BFF, U+FE0F, U+1F000-1FAFF" });
+    const font = new FontFace("TamaPoke Icons", `url(${address})`, { weight: "1 1000", unicodeRange: "U+2300-2BFF, U+FE0F, U+1F000-1FAFF" });
     document.fonts.add(font);
     font.load().catch(() => {});
 };
-loadIconFont();
 
 // 화면 크기(PC): 기기마다 다르게 쓰도록 세이브가 아니라 이 브라우저에 저장합니다. 0이면 자동으로, 창에 맞춰 키웁니다.
 const UI_SCALE_KEY = "tamapoke.uiScale";

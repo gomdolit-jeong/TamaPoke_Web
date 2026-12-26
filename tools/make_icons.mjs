@@ -2,7 +2,7 @@
 // 화면에서는 이모지를 글자로 쓰고, 그 글자의 모양만 이 글꼴이 도트 그림으로 바꿉니다. (글꼴 등록: js/app.js, 쓰는 곳: app.css의 body와 survival.js·defense.js의 FONT)
 // 그림은 가로세로 9점입니다. wwwroot/ui에 이미 있는 아이콘은 그 PNG를 쓰고, 나머지는 아래에 찍은 도트입니다.
 // 쓰는 법: node tools/make_icons.mjs   (새 이모지를 쓰면 DOTS에 그림을 더하고 다시 실행합니다. 그림이 없는 이모지는 알려 줍니다)
-// 글꼴이 바뀌면 js/app.js의 icons.ttf?v= 와 index.html의 app.js?v= 를 하나씩 올립니다. (브라우저가 예전 파일을 몇 시간 저장해 둡니다)
+// 글꼴 주소에는 빌드 번호가 저절로 붙으므로(Program.cs) 따로 올릴 번호는 없습니다.
 import fs from "node:fs";
 import zlib from "node:zlib";
 

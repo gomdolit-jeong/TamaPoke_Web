@@ -540,6 +540,7 @@
   "web.settings.importFailed": "This file can't be imported. Use an unmodified file exported from this game.",
   "web.otherTab": "The game was opened in another tab.\nThis tab paused so saves don't mix.",
   "web.otherTab.reload": "Continue here",
+  "web.update": "🔄 Get the new version",
   "web.walk.rotateLeft": "Rotate left",
   "web.walk.rotateRight": "Rotate right",
   "web.walk.zoomIn": "Zoom in",
