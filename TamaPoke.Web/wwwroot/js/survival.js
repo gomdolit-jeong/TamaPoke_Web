@@ -8,6 +8,8 @@ const MAX_RUN_SECONDS = 3600;  // 무한 모드는 여기서 끝 (SurvivalRules.
 // 지닌 물건과 다 올린 뒤의 성장을 넣은 뒤로는 그 값이면 저주 0에서 절반이 25분을 넘겨서(예전 평균 18분), 체력과 공격을 더 빨리 올립니다. (2026-12-24, 봇)
 const ENDLESS = { hp: 3.0, spawn: 0.5, damage: 1.0 };
 
+const FONT = '"TamaPoke Icons", sans-serif'; // 캔버스 글자. 맨 앞은 이모지를 도트 그림으로 (js/app.js)
+
 // 난이도 (m = 지난 시간(분), t = 지난 시간(초))
 const TUNE = {
     // 세대별 스타팅 포켓몬 9마리, 잉어킹, 전설 11마리를 봇으로 돌려 맞춘 값 (다시 뽑기·기술 진화를 넣은 뒤 다시 맞춤)
@@ -2163,14 +2165,14 @@ class Game {
 
     drawNumbers() {
         const ctx = this.ctx;
-        ctx.font = "bold 7px sans-serif";
+        ctx.font = `bold 7px ${FONT}`;
         ctx.textAlign = "center";
         ctx.lineWidth = 2;
         ctx.strokeStyle = "rgb(0 0 0 / 70%)";
         for (const n of this.numbers) {
             ctx.globalAlpha = Math.min(1, n.life * 3);
             // 급소: 크게, 노랗게, 느낌표
-            ctx.font = n.big ? "bold 11px sans-serif" : "bold 7px sans-serif";
+            ctx.font = n.big ? `bold 11px ${FONT}` : `bold 7px ${FONT}`;
             if (n.big) {
                 const text = `${n.value}!`;
                 ctx.strokeText(text, n.x, n.y);
@@ -2225,7 +2227,7 @@ class Game {
         if (ctx.roundRect) ctx.roundRect(x, y, labelW, h, 3); else ctx.rect(x, y, labelW, h);
         ctx.fillStyle = colors.label;
         ctx.fill();
-        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.font = `bold ${fontSize}px ${FONT}`;
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffffff";
         ctx.fillText(label, x + labelW / 2, y + h / 2 + 0.5);
@@ -2285,7 +2287,7 @@ class Game {
 
         // 레벨 표 (얼굴 아래에 걸침)
         const levelText = `Lv ${this.level}`;
-        ctx.font = `bold ${wide ? 12 : 10}px sans-serif`;
+        ctx.font = `bold ${wide ? 12 : 10}px ${FONT}`;
         const lw = ctx.measureText(levelText).width + 12, lh = wide ? 16 : 14, ly = cy + face / 2 - lh / 2 - 1;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(cx - lw / 2, ly, lw, lh, lh / 2); else ctx.rect(cx - lw / 2, ly, lw, lh);
@@ -2302,7 +2304,7 @@ class Game {
         const tx = x + 8 + face + 10, tw = x + w - 10 - tx;
         const nameY = y + (wide ? 15 : 12);
         // KO는 이름 옆에 자리가 있을 때만 (이름이 6글자쯤 들어갈 자리), 없으면 drawHud가 시간 옆에 씁니다.
-        ctx.font = "bold 11px sans-serif";
+        ctx.font = `bold 11px ${FONT}`;
         const ko = `KO ${this.kills.toLocaleString()}`;
         const koW = ctx.measureText(ko).width;
         const koShown = tw - koW - 8 >= 72;
@@ -2311,7 +2313,7 @@ class Game {
             ctx.fillStyle = "#ffcf6e";
             ctx.fillText(ko, tx + tw, nameY);
         }
-        ctx.font = `bold ${wide ? 15 : 12}px sans-serif`;
+        ctx.font = `bold ${wide ? 15 : 12}px ${FONT}`;
         ctx.textAlign = "left";
         this.outlinedText(this.fitText(this.form.name, koShown ? tw - koW - 8 : tw), tx, nameY, "#ffffff", 2);
 
@@ -2368,7 +2370,7 @@ class Game {
             ctx.fill();
             const seconds = w.kind === "aura" ? left * this.auraEvery(w) : w.cd / 1000;
             if (seconds >= 0.3 && (w.kind === "aura" ? this.auraEvery(w) : (w.cdMax ?? 0) / 1000) >= 1.2) {
-                ctx.font = `bold ${Math.round(size * 0.32)}px sans-serif`;
+                ctx.font = `bold ${Math.round(size * 0.32)}px ${FONT}`;
                 ctx.textAlign = "center";
                 this.outlinedText(seconds.toFixed(1), cx, cy + 1, "#ffffff");
             }
@@ -2384,7 +2386,7 @@ class Game {
 
         // 진화한 기술: 왼쪽 위에 금별
         if (w.evolved) {
-            ctx.font = `bold ${Math.round(size * 0.36)}px sans-serif`;
+            ctx.font = `bold ${Math.round(size * 0.36)}px ${FONT}`;
             ctx.textAlign = "left";
             this.outlinedText("★", x + 1, y + size * 0.2, "#ffd54f", 2.5);
         }
@@ -2420,10 +2422,10 @@ class Game {
             if (wide) {
                 const tx = ix + size + 8, tw = x + w - 8 - tx;
                 ctx.textAlign = "left";
-                ctx.font = "bold 12px sans-serif";
+                ctx.font = `bold 12px ${FONT}`;
                 ctx.fillStyle = wp.evolved ? "#ffd54f" : owned ? "#ffffff" : "rgb(255 255 255 / 40%)";
                 ctx.fillText(this.fitText((wp.evolved ? "★" : "") + (wp.name ?? "") + (partner ? `+★${partner.name ?? ""}` : ""), tw - 18), tx, iy + 10);
-                ctx.font = "11px sans-serif";
+                ctx.font = `11px ${FONT}`;
                 ctx.textAlign = "right";
                 ctx.globalAlpha = owned ? 1 : 0.4;
                 ctx.fillText(KIND_ICONS[wp.kind] ?? "", tx + tw, iy + 10);
@@ -2439,7 +2441,7 @@ class Game {
                 }
                 if (wp.level >= WEAPON_MAX) {
                     // 진화했으면 "진화", 아니면 MAX와 진화에 필요한 짝 강화 (가졌으면 밝게, 아니면 흐리게)
-                    ctx.font = "bold 9px sans-serif";
+                    ctx.font = `bold 9px ${FONT}`;
                     ctx.textAlign = "left";
                     ctx.fillStyle = "#ffd54f";
                     const tag = partner ? `🔗${this.setup.texts?.unionTag ?? "UNION"}` : wp.evolved ? (this.setup.texts?.evolvedTag ?? "EVO") : "MAX";
@@ -2447,13 +2449,13 @@ class Game {
                     if (!wp.evolved) {
                         const pair = EVOLVE_PAIR[wp.kind];
                         ctx.globalAlpha = this.passives[pair] >= TUNE.evolvePairLevel ? 1 : 0.35;
-                        ctx.font = "10px sans-serif";
+                        ctx.font = `10px ${FONT}`;
                         ctx.fillText(PASSIVE_ICONS[pair], tx + WEAPON_MAX * 12 + 4 + ctx.measureText("MAX ").width, iy + size - 8);
                         ctx.globalAlpha = 1;
                     }
                 }
             } else if (owned) {
-                ctx.font = "bold 10px sans-serif";
+                ctx.font = `bold 10px ${FONT}`;
                 ctx.textAlign = "right";
                 this.outlinedText(`${wp.level}`, ix + size - 2, iy + size - 5, "#ffffff");
             }
@@ -2481,11 +2483,11 @@ class Game {
                 if (sheet) ctx.drawImage(sheet, this.setup.items.indexOf(name) * HELD_CELL, 0, HELD_CELL, HELD_CELL, bx, by, size, size);
                 return;
             }
-            ctx.font = "14px sans-serif";
+            ctx.font = `14px ${FONT}`;
             ctx.textAlign = "center";
             ctx.fillStyle = "#ffffff";
             ctx.fillText(PASSIVE_ICONS[name] ?? "✨", bx + size / 2, by + size / 2 + 1);
-            ctx.font = "bold 9px sans-serif";
+            ctx.font = `bold 9px ${FONT}`;
             ctx.textAlign = "right";
             this.outlinedText(name === "growth" ? `+${Math.round(this.growth * GROWTH.step * 100)}%` : `${this.passives[name]}`, bx + size - 2, by + size - 5, "#ffffff", 2.5);
         });
@@ -2614,11 +2616,11 @@ class Game {
         const line = wide ? 15 : 13, h = line * 3 + 8;
         this.panel(x, top, w, h, 10);
         ctx.textAlign = "left";
-        ctx.font = `bold ${wide ? 12 : 11}px sans-serif`;
+        ctx.font = `bold ${wide ? 12 : 11}px ${FONT}`;
         ctx.fillStyle = "#ffcf6e";
         ctx.fillText(target ? fill(t.rivalNow ?? "#{0}", ahead.length + 1) : (t.rivalFirst ?? "#1"), x + 8, top + 4 + line / 2);
         if (target) {
-            ctx.font = `bold ${wide ? 11 : 10}px sans-serif`;
+            ctx.font = `bold ${wide ? 11 : 10}px ${FONT}`;
             ctx.fillStyle = "#ffffff";
             ctx.fillText(this.fitText(fill(t.rivalNext ?? "#{0} {1}", target.rank, target.name), w - 16), x + 8, top + 4 + line * 1.5);
             // 내 저주로 앞지르려면 버텨야 하는 시간: 상대의 (시간 × 배수)를 내 배수로 나눈 것보다 1초 더. 시간이 같아지면 KO로.
@@ -2627,7 +2629,7 @@ class Game {
             const need = goal > now * mine
                 ? fill(t.rivalTime ?? "{0}", `${String(Math.floor(beat / 60)).padStart(2, "0")}:${String(beat % 60).padStart(2, "0")}`)
                 : fill(t.rivalKo ?? "{0}", (target.kills - this.kills + 1).toLocaleString());
-            ctx.font = `${wide ? 11 : 10}px sans-serif`;
+            ctx.font = `${wide ? 11 : 10}px ${FONT}`;
             ctx.fillStyle = "#9fd8ff";
             ctx.fillText(this.fitText(need, w - 16), x + 8, top + 4 + line * 2.5);
         }
@@ -2643,11 +2645,11 @@ class Game {
         const color = this.combo >= 500 ? "#ff4d4d" : this.combo >= 200 ? "#ff9b3d" : this.combo >= 50 ? "#ffd54f" : "#ffffff";
         ctx.globalAlpha = Math.min(1, this.comboLeft / 0.4);
         ctx.textAlign = "right";
-        ctx.font = `bold ${wide ? 11 : 10}px sans-serif`;
+        ctx.font = `bold ${wide ? 11 : 10}px ${FONT}`;
         this.outlinedText(this.setup.texts?.combo ?? "Combo", right, top + 6, "#ffffff");
         // 숫자는 "연속" 글자 아래로 띄우고, 커질 때도 위치(가운데)는 그대로 둡니다.
         const base = wide ? 28 : 21, size = base * pop;
-        ctx.font = `italic 900 ${Math.round(size)}px sans-serif`;
+        ctx.font = `italic 900 ${Math.round(size)}px ${FONT}`;
         this.outlinedText(`×${this.combo.toLocaleString()}`, right, top + (wide ? 18 : 16) + base / 2, color, 5);
         ctx.globalAlpha = 1;
     }
@@ -2681,10 +2683,10 @@ class Game {
         // 무한 모드는 앞에 ♾, 붉은 시계. 저주를 걸었으면 시계 옆에 ☠단계
         const clockText = (this.endless ? "♾ " : "") + clock + (this.curse > 0 ? ` ☠${this.curse}` : "");
         ctx.textAlign = top ? "center" : "left";
-        ctx.font = `bold ${wide ? 22 : 18}px sans-serif`;
+        ctx.font = `bold ${wide ? 22 : 18}px ${FONT}`;
         this.outlinedText(clockText, clockX, clockY, this.endless ? "#ff8a80" : remain < 60 ? "#ffcf3f" : "#ffffff", 4);
         if (!profile.koShown) {
-            ctx.font = "bold 12px sans-serif";
+            ctx.font = `bold 12px ${FONT}`;
             ctx.textAlign = "right";
             this.outlinedText(`KO ${this.kills.toLocaleString()}`, profile.right - 4, clockY, "#ffcf6e");
         }
@@ -2692,7 +2694,7 @@ class Game {
         // 보스 체력 (시간 아래). 둘 이상이면 나온 순서대로 아래로 쌓고, 어느 보스인지 왼쪽에 이름을 씁니다.
         const bosses = this.livingBosses();
         const rowW = top ? Math.min(320, gap - 24) : profile.right - 8, rowX = top ? clockX - rowW / 2 : 8;
-        ctx.font = `bold ${wide ? 12 : 10}px sans-serif`;
+        ctx.font = `bold ${wide ? 12 : 10}px ${FONT}`;
         ctx.textAlign = "left";
         const barY = clockY + (top ? 16 : 13), barStep = wide ? 17 : 14;
         const nameW = bosses.length > 1 ? Math.min(rowW * 0.5, 8 + Math.max(...bosses.map(b => ctx.measureText(b.def.name ?? "").width))) : 0;
@@ -2721,7 +2723,7 @@ class Game {
         // 아이템·떼 알림
         if (this.banner) {
             ctx.globalAlpha = Math.min(1, this.banner.t);
-            ctx.font = "bold 16px sans-serif";
+            ctx.font = `bold 16px ${FONT}`;
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
@@ -2735,7 +2737,7 @@ class Game {
         if (this.bossBanner > 0 && this.bossRef) {
             const text = (this.setup.bossText ?? "{0}").replace("{0}", this.bossRef.def.name ?? "");
             ctx.globalAlpha = Math.min(1, this.bossBanner);
-            ctx.font = "bold 18px sans-serif";
+            ctx.font = `bold 18px ${FONT}`;
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
@@ -2749,7 +2751,7 @@ class Game {
         if (this.evolveBanner > 0) {
             const text = (this.setup.evolveText ?? "{0}").replace("{0}", this.form.name);
             ctx.globalAlpha = Math.min(1, this.evolveBanner);
-            ctx.font = "bold 20px sans-serif";
+            ctx.font = `bold 20px ${FONT}`;
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";
@@ -2762,7 +2764,7 @@ class Game {
         // 습격 알림
         if (this.swarmBanner > 0) {
             ctx.globalAlpha = Math.min(1, this.swarmBanner);
-            ctx.font = "bold 18px sans-serif";
+            ctx.font = `bold 18px ${FONT}`;
             ctx.textAlign = "center";
             ctx.lineWidth = 4;
             ctx.strokeStyle = "rgb(20 24 40 / 90%)";

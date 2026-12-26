@@ -56,7 +56,7 @@ dotnet run --project TamaPoke.Web
 
 ### 데이터 만들기
 
-`wwwroot`의 게임 데이터와 풍경 그림은 `tools`의 스크립트로 만듭니다.
+`wwwroot`의 게임 데이터와 풍경 그림, 도트 아이콘은 `tools`의 스크립트로 만듭니다.
 
 ```bash
 python tools/make_pokemon_data.py <PC판 Data/pokemon_data.json>   # 포켓몬 데이터
@@ -64,6 +64,7 @@ python tools/make_skill_data.py <PC판 Data 폴더>                   # 기술 �
 python tools/make_form_data.py <SpriteCollab tracker.json>         # 폼 목록
 python tools/make_walk_scene.py                                    # 산책의 먼 산, 언덕, 절벽, 구름
 node tools/make_walk_art.mjs                                       # 산책의 나무, 꽃, 바위와 풀밭
+node tools/make_icons.mjs                                          # 이모지 대신 나오는 도트 아이콘 (글꼴)
 ```
 
 ### 새 포켓몬 그림 (자동)

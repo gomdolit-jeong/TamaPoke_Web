@@ -4,6 +4,8 @@
 // 웨이브를 넘기면 포켓몬 카드 3장 중 1장을 고르고(C#이 카드를 보여 줌), 같은 포켓몬이 같은 단계로 3마리 모이면 하나로 합쳐 진화합니다.
 // 좌표: 게임 안에서는 칸 단위(1 = 한 칸)로 계산하고, 그릴 때만 화면 픽셀로 바꿉니다.
 
+const FONT = '"TamaPoke Icons", system-ui, sans-serif'; // 캔버스 글자. 맨 앞은 이모지를 도트 그림으로 (js/app.js)
+
 // --- 맵 (가로 16칸 × 세로 9칸 기준. 세로 화면에서는 x와 y를 바꿔 9 × 16으로 씁니다) ---
 const MAP_COLS = 16, MAP_ROWS = 9;
 // 길 모양: 꺾이는 칸 목록 (칸 번호, 그릴 때는 칸 가운데). 첫 칸은 맵 밖(들어오는 곳), 마지막 칸이 기지입니다.
@@ -1718,7 +1720,7 @@ class Game {
         const mark = eff >= PREVIEW_GOOD ? "▲" : eff <= PREVIEW_BAD ? "▼" : "";
         if (!mark) return;
         const ctx = this.ctx;
-        ctx.font = `bold ${Math.round(size)}px system-ui, sans-serif`;
+        ctx.font = `bold ${Math.round(size)}px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.lineWidth = 3;
@@ -1733,7 +1735,7 @@ class Game {
         if (stars <= 0) return;
         const ctx = this.ctx;
         const size = Math.max(9, Math.round(this.tile * 0.26));
-        ctx.font = `bold ${size}px system-ui, sans-serif`;
+        ctx.font = `bold ${size}px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.lineWidth = 3;
@@ -1851,7 +1853,7 @@ class Game {
             const [x, y] = this.toScreen(n.x, n.y);
             const size = Math.max(9, Math.round(T * (n.eff > 1 ? 0.36 : n.eff < 1 ? 0.24 : 0.28)));
             ctx.globalAlpha = Math.min(1, n.life / n.max * 1.5);
-            ctx.font = `bold ${size}px system-ui, sans-serif`;
+            ctx.font = `bold ${size}px ${FONT}`;
             ctx.lineWidth = 3;
             ctx.strokeStyle = "rgb(0 0 0 / 65%)";
             ctx.strokeText(n.text, x, y);
@@ -1872,7 +1874,7 @@ class Game {
         // 휴대폰의 준비 시간에는 오른쪽 시작 단추에 가리지 않게 한 칸에 짧게 보여 줍니다. (웨이브 번호는 단추에 있음)
         const narrow = building && this.viewW < 480;
         const text = narrow ? `${base}  ${timer}` : `${this.texts.wave || "Wave"} ${this.endless ? `${waveNow} ♾️` : `${waveNow}/${this.setup.waves}`}   ${base}   KO ${this.kills}`;
-        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.font = `bold 14px ${FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const w = ctx.measureText(text).width + 20;
@@ -1906,7 +1908,7 @@ class Game {
             ctx.roundRect(x, top, width, h, 8);
             ctx.fill();
         };
-        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.font = `bold 12px ${FONT}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
 
@@ -1984,7 +1986,7 @@ class Game {
         ctx.fillRect(0, top, this.viewW, this.benchH);
         const cards = this.benchLayout();
         if (cards.length === 0) {
-            ctx.font = "13px system-ui, sans-serif";
+            ctx.font = `13px ${FONT}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillStyle = "rgb(255 255 255 / 75%)";
@@ -2003,7 +2005,7 @@ class Game {
             if (c.wide) this.drawBenchText(c, t);
             if (t.sprite) this.drawOnCard(t.sprite, c, t.animMs);
             if (t.owned) {
-                ctx.font = `${Math.max(9, Math.round(c.size * 0.2))}px system-ui, sans-serif`;
+                ctx.font = `${Math.max(9, Math.round(c.size * 0.2))}px ${FONT}`;
                 ctx.textAlign = "left";
                 ctx.textBaseline = "top";
                 ctx.fillText("📘", c.x + 3, c.y + 2);
@@ -2015,7 +2017,7 @@ class Game {
             this.drawMatchup(c.x + c.w - 9, c.y + 9, t.line, Math.max(10, c.size * 0.2)); // ▲▼: 카드 오른쪽 끝
         }
         if (this.phase === "build" && !this.towers.some(t => t.slot >= 0) && !this.infoTower()) {
-            ctx.font = "bold 13px system-ui, sans-serif";
+            ctx.font = `bold 13px ${FONT}`;
             ctx.textAlign = "center";
             ctx.textBaseline = "bottom";
             ctx.fillStyle = "#fff";
@@ -2038,7 +2040,7 @@ class Game {
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const rows = [c.y + c.size * 0.25, c.y + c.size * 0.52, c.y + c.size * 0.78];
-        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs + 2}px ${FONT}`;
         ctx.fillStyle = t.isMega ? "#b8860b" : "#2b2b38";
         ctx.fillText(`${t.def.name}${t.stars > 0 ? ` ★${t.stars}` : ""}`, left, rows[0], room);
         // 타입 색 점 + 기술 이름
@@ -2046,11 +2048,11 @@ class Game {
         ctx.beginPath();
         ctx.arc(left + fs * 0.4, rows[1], fs * 0.4, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = `bold ${fs}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs}px ${FONT}`;
         ctx.fillStyle = "#3a3a48";
         const ail = t.ailment && t.ailmentChance > 0 ? `  ${tx[`ail.${t.ailment}`] || ""} ${Math.round(t.ailmentChance * 100)}%` : "";
         ctx.fillText(t.weapon.name + ail, left + fs, rows[1], room - fs);
-        ctx.font = `${fs - 1}px system-ui, sans-serif`;
+        ctx.font = `${fs - 1}px ${FONT}`;
         ctx.fillStyle = "#666";
         const range = (tx.range || "{0}").replace("{0}", (Math.round(t.range * 10) / 10).toString());
         ctx.fillText(`${tx[`kind.${t.kind}`] || t.kind} · ${range}`, left, rows[2], room);
@@ -2087,9 +2089,9 @@ class Game {
 
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
-        ctx.font = `bold ${fs - 1}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs - 1}px ${FONT}`;
         const pillW = ctx.measureText(typeName).width + fs;
-        ctx.font = `${fs}px system-ui, sans-serif`;
+        ctx.font = `${fs}px ${FONT}`;
         const maxW = Math.min(this.viewW - 16, Math.max(320, fs * 34));
         // 좁은 화면에서 둘째 줄이 넘치면 상태이상은 이름 줄로 옮깁니다.
         if (ail && pillW + gap + ctx.measureText(detail).width > maxW - pad * 2) {
@@ -2097,9 +2099,9 @@ class Game {
             title += ` · ${ail}`;
         }
         const wDetail = pillW + gap + ctx.measureText(detail).width;
-        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs + 2}px ${FONT}`;
         const wTitle = ctx.measureText(title).width;
-        ctx.font = `${fs}px system-ui, sans-serif`;
+        ctx.font = `${fs}px ${FONT}`;
         const wDesc = Math.min(ctx.measureText(desc).width, maxW - pad * 2);
         let w = Math.min(maxW, Math.max(wTitle, wDetail, wDesc) + pad * 2);
         const rowH = Math.round(fs * 1.6);
@@ -2123,7 +2125,7 @@ class Game {
         ctx.rect(x + pad / 2, y, w - pad, h);
         ctx.clip();
         let cy = y + pad / 2 + aimH / 2;
-        ctx.font = `bold ${fs + 2}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs + 2}px ${FONT}`;
         ctx.fillStyle = t.isMega ? "#ffe082" : "#fff";
         ctx.fillText(title, x + pad, cy, aimText ? w - aimW - pad * 3 : undefined);
         if (aimText) {
@@ -2133,13 +2135,13 @@ class Game {
             ctx.beginPath();
             ctx.roundRect(bx, by, aimW, bh, 8);
             ctx.fill();
-            ctx.font = `bold ${fs}px system-ui, sans-serif`;
+            ctx.font = `bold ${fs}px ${FONT}`;
             ctx.fillStyle = "#2b2b38";
             ctx.fillText(aimText, bx + fs * 0.8, by + bh / 2 + 1);
         }
 
         cy += aimH / 2 + rowH / 2;
-        ctx.font = `bold ${fs - 1}px system-ui, sans-serif`;
+        ctx.font = `bold ${fs - 1}px ${FONT}`;
         ctx.fillStyle = t.weapon.color || "#888";
         ctx.beginPath();
         ctx.roundRect(x + pad, cy - fs * 0.7, pillW, fs * 1.4, fs * 0.7);
@@ -2149,7 +2151,7 @@ class Game {
         ctx.lineWidth = 2.5;
         ctx.strokeText(typeName, x + pad + fs / 2, cy);
         ctx.fillText(typeName, x + pad + fs / 2, cy);
-        ctx.font = `${fs}px system-ui, sans-serif`;
+        ctx.font = `${fs}px ${FONT}`;
         ctx.fillStyle = "#e8ecf8";
         ctx.fillText(detail, x + pad + pillW + gap, cy);
 
@@ -2165,11 +2167,11 @@ class Game {
         const ctx = this.ctx, b = this.banner;
         const k = Math.min(1, b.life / 0.3, (b.max - b.life) / 0.2 + 0.2);
         ctx.globalAlpha = Math.max(0, k);
-        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.font = `bold 20px ${FONT}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const long = ctx.measureText(b.text).width, room = this.viewW - 56;
-        if (long > room) ctx.font = `bold ${Math.floor(20 * room / long)}px system-ui, sans-serif`; // 좁은 화면에서는 글씨를 줄여 맞춤
+        if (long > room) ctx.font = `bold ${Math.floor(20 * room / long)}px ${FONT}`; // 좁은 화면에서는 글씨를 줄여 맞춤
         const w = ctx.measureText(b.text).width + 40;
         const y = this.mapY + this.tile * this.rows * 0.5;
         ctx.fillStyle = "rgb(20 24 40 / 78%)";
