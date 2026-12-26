@@ -591,6 +591,13 @@ public sealed partial class PokemonState
 
     public void CheckAndLearnSkillAfterVictory()
     {
+        // 레벨마다 한 번만 묻습니다. 배우지 않은 기술은 레벨이 오르면 다시 권합니다.
+        if (SkillAskedLevel == Level)
+        {
+            ProceedToCatchOrEnd();
+            return;
+        }
+
         var activeMoves = SkillBook.GetActiveLearnset(SpeciesId);
 
         if (activeMoves.Count == 0)
@@ -1175,6 +1182,8 @@ public sealed partial class PokemonState
     {
         IsSkillLearnMenuOpen = false;
         IsSkillReplaceMenuOpen = false;
+        SkillAskedLevel = Level;
+        NeedsSave = true;
 
         BattleMessage = finalMessage;
         await Task.Delay(2000);

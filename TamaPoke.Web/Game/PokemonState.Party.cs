@@ -26,6 +26,7 @@ public sealed class PartyMember
     public bool IsEvolutionPostponed { get; set; }
     public int Medals { get; set; }
     public int[] Skills { get; set; } = new int[4];
+    public int SkillAskedLevel { get; set; }
     public PokemonGene Genes { get; set; } = new();
 
     [JsonIgnore] public int Level => 1 + AgeMinutes / 60;
@@ -98,6 +99,7 @@ public sealed partial class PokemonState
         IsEvolutionPostponed = IsEvolutionPostponed,
         Medals = Medals,
         Skills = (int[])Skills.Clone(),
+        SkillAskedLevel = SkillAskedLevel,
         Genes = Genes,
     };
 
@@ -124,6 +126,7 @@ public sealed partial class PokemonState
         IsEvolutionPostponed = member.IsEvolutionPostponed;
         Medals = member.Medals;
         Skills = (int[])member.Skills.Clone();
+        SkillAskedLevel = member.SkillAskedLevel;
         Genes = member.Genes;
 
         // 교체되어 나온 포켓몬은 깨어 있는 상태로 시작합니다.

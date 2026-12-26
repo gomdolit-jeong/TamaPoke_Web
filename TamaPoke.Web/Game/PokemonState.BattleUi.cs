@@ -54,6 +54,7 @@ public sealed partial class PokemonState
     public int TrDef { get; set; }
     public PokemonGene Genes { get; set; } = new();
     public int[] Skills { get; set; } = new int[4];
+    public int SkillAskedLevel { get; set; } // 기술 배우기 창에 마지막으로 답한 레벨. 같은 레벨에서는 다시 묻지 않습니다.
     public List<PartyMember> Party { get; set; } = [];
     public Dictionary<string, int> Items { get; set; } = new()
     {

@@ -761,6 +761,7 @@ public sealed partial class PokemonState
         TrSpeed = 0;
         Genes = new PokemonGene();
         Skills = new int[4];
+        SkillAskedLevel = 0;
         BerryKnown = false;
         Ceremony = 0;
         CeremonyElapsedMs = 0;
