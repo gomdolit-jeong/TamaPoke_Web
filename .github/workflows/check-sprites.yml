@@ -1,36 +1,91 @@
-name: Check new sprites
+name: Update sprites
 
-# 일주일에 한 번 SpriteCollab과 비교해서 새 스프라이트가 있으면 이슈로 알려 줍니다.
-# 코드나 사이트는 바꾸지 않습니다. Actions 탭에서 직접 실행할 수도 있습니다.
+# 일주일에 한 번 SpriteCollab을 확인해서, 새 포켓몬과 고쳐진 그림을 검사한 뒤 게임에 넣고 배포합니다.
+# 무엇이 들어갔는지는 이슈로 알리고 닫습니다. 열려 있는 이슈는 손봐야 할 일이 있다는 뜻입니다.
+# Actions 탭에서 직접 실행할 수도 있습니다. main이 아닌 가지에서 실행하면 그 가지에 커밋만 하고, 배포와 알림은 하지 않습니다.
 on:
   schedule:
-    - cron: "0 0 * * 1" # 매주 월요일 오전 9시 (한국 시간)
+    - cron: "17 20 * * 0" # 매주 월요일 오전 5시 17분 (한국 시간). GitHub 사정에 따라 몇 시간 늦게 시작하기도 합니다.
   workflow_dispatch:
 
 permissions:
-  contents: read
-  issues: write
+  contents: write # 커밋
+  actions: write # 배포 작업 실행
+  issues: write # 알림
+
+concurrency: update-sprites
 
 jobs:
-  check:
+  update:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BLOCKED_TITLE: 포켓몬 그림을 넣으려다 멈췄어요
+      LATER_TITLE: 1025번 뒤의 새 포켓몬이 나왔어요
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compare with SpriteCollab
-        id: compare
-        run: python tools/check_sprite_updates.py --report sprite-report.md
+      - name: Check and apply new sprites
+        id: sprites
+        run: python tools/update_sprites.py --apply --out "$RUNNER_TEMP/sprites"
 
-      # 이미 열린 알림 이슈가 있으면 새로 만들지 않고 내용만 고칩니다.
-      - name: Open or update issue
-        if: steps.compare.outputs.has_updates == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TITLE: 새 스프라이트가 나왔어요
+      - name: Commit and push
+        if: steps.sprites.outputs.status == 'updated'
         run: |
-          number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -a -F "$RUNNER_TEMP/sprites/commit.txt"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      # 작업용 토큰으로 올린 커밋은 배포 작업을 시작시키지 않아서, 직접 실행하고 끝날 때까지 기다립니다.
+      - name: Deploy
+        if: steps.sprites.outputs.status == 'updated' && github.ref_name == 'main'
+        run: |
+          since=$(date -u -d "1 minute ago" +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run deploy-pages.yml --ref main
+          for _ in $(seq 60); do
+            sleep 10
+            result=$(gh run list --workflow deploy-pages.yml --created ">=$since" --limit 1 --json conclusion --jq '.[0].conclusion // empty' || true)
+            if [ -n "$result" ]; then break; fi
+          done
+          echo "배포 결과: ${result:-10분 안에 끝나지 않음}"
+          [ "$result" = success ]
+
+      - name: Report what was added
+        if: steps.sprites.outputs.status == 'updated' && github.ref_name == 'main'
+        run: |
+          url=$(gh issue create --title "$(cat "$RUNNER_TEMP/sprites/title.txt")" --body-file "$RUNNER_TEMP/sprites/report.md" --assignee "$GITHUB_REPOSITORY_OWNER")
+          gh issue close "$url"
+          # 예전에 멈췄다고 알린 이슈가 있으면 해결된 것이므로 닫습니다.
+          for number in $(gh issue list --state open --limit 200 --json number,title --jq '.[] | select(.title == $ENV.BLOCKED_TITLE) | .number'); do
+            gh issue close "$number"
+          done
+
+      # 검사에서 멈췄거나 작업이 중간에 실패했을 때입니다. 이미 열린 이슈가 있으면 댓글로 알립니다. (본문만 고치면 알림이 가지 않습니다)
+      - name: Report a problem
+        if: (failure() || steps.sprites.outputs.status == 'blocked') && github.ref_name == 'main'
+        env:
+          BLOCKED: ${{ steps.sprites.outputs.status == 'blocked' }}
+        run: |
+          body="$RUNNER_TEMP/sprites/report.md"
+          if [ "$BLOCKED" != true ]; then
+            body="$RUNNER_TEMP/failed.md"
+            echo "새 그림을 넣는 작업이 중간에 실패했어요. 어디에서 멈췄는지는 [실행 기록]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)에 있어요." > "$body"
+          fi
+          number=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == $ENV.BLOCKED_TITLE))[0].number // empty')
           if [ -n "$number" ]; then
-            gh issue edit "$number" --body-file sprite-report.md
+            gh issue comment "$number" --body-file "$body"
           else
-            gh issue create --title "$TITLE" --body-file sprite-report.md
+            gh issue create --title "$BLOCKED_TITLE" --body-file "$body" --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi
+
+      # 한 번 알렸으면 이슈를 닫았어도 다시 알리지 않습니다.
+      - name: Report a newer generation
+        if: steps.sprites.outputs.later == 'true' && github.ref_name == 'main'
+        run: |
+          count=$(gh issue list --state all --limit 1000 --json title --jq 'map(select(.title == $ENV.LATER_TITLE)) | length')
+          if [ "$count" = 0 ]; then
+            gh issue create --title "$LATER_TITLE" --body-file "$RUNNER_TEMP/sprites/later.md" --assignee "$GITHUB_REPOSITORY_OWNER"
           fi

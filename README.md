@@ -66,6 +66,19 @@ python tools/make_walk_scene.py                                    # 산책의 �
 node tools/make_walk_art.mjs                                       # 산책의 나무, 꽃, 바위와 풀밭
 ```
 
+### 새 포켓몬 그림 (자동)
+
+매주 월요일 새벽에 GitHub Actions([check-sprites.yml](.github/workflows/check-sprites.yml))가 SpriteCollab에 새로 올라온 포켓몬과 고쳐진 그림을 찾습니다. 검사를 통과하면 `main`에 커밋해서 배포하고, 무엇이 들어갔는지 이슈로 알립니다. 지금 쓰는 그림이 빠지거나 깨졌으면 넣지 않고, 작업이 실패했을 때와 마찬가지로 이슈를 열어 둡니다.
+
+```bash
+python tools/update_sprites.py           # 넣을 것이 있는지 확인만
+python tools/update_sprites.py --apply   # 검사하고 게임 데이터까지 고침
+```
+
+- 새 포켓몬은 도감 번호 1025번까지만 넣습니다. 그 뒤는 이름, 능력치, 기술 데이터가 필요해서 이슈로만 알립니다.
+- 폼 목록은 더하기만 합니다. `make_form_data.py`로 통째로 다시 만들면 원본이 잠시 미완성으로 표시한 모습이 빠지니 주의하세요.
+- 저장소에 60일 동안 아무 활동이 없으면 GitHub가 예약 실행을 끕니다. Actions 탭에서 다시 켤 수 있습니다.
+
 ## 참고한 오픈소스 프로젝트
 
 이 프로젝트는 [TamaPoke_PC](https://github.com/gomdolit-jeong/TamaPoke_PC)를 웹으로 옮긴 것입니다. PC판은 아래의 임베디드/웹 기반 `TamaPoke` 프로젝트들의 게임 루프, 기획, 아이디어를 참고해 만들었습니다.

@@ -38,7 +38,8 @@ public sealed class SpriteStrip
 }
 
 // PMDCollab/SpriteCollab에서 필요한 모션만 받아 옵니다.
-// 커밋을 고정해서 원본이 바뀌어도 게임이 영향을 받지 않습니다. 다른 곳으로 옮길 때는 BaseUrl만 바꾸면 됩니다.
+// 커밋을 고정해서 원본이 바뀌어도 게임이 영향을 받지 않습니다. 고정 커밋은 매주 tools/update_sprites.py가 새 그림을 검사하고 올립니다.
+// 다른 곳으로 옮길 때는 BaseUrl만 바꾸면 됩니다.
 // jsDelivr는 저장소가 50 MB를 넘어서 일부 파일을 403으로 거부하므로 쓰지 않습니다.
 public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
 {
