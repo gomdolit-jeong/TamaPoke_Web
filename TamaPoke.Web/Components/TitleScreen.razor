@@ -50,15 +50,20 @@
             <button type="button" class="title-guest" @onclick="OnGuest">@Loc.T(HasSave ? "web.guest.continue" : "web.guest.start")</button>
             <p class="title-note" role="status">@Note</p>
         }
-        <button type="button" class="title-lang" lang="@(Loc.Language == Loc.Korean ? "en" : "ko")" @onclick="OnToggleLanguage">
-            @(Loc.Language == Loc.Korean ? "English" : "한국어")
-        </button>
+        <div class="title-links">
+            <a class="title-link" href="@PC_DOWNLOAD_URL" target="_blank" rel="noopener" title="@Loc.T("web.title.pcHint")">💻 @Loc.T("web.title.pc")</a>
+            <button type="button" class="title-link" lang="@(Loc.Language == Loc.Korean ? "en" : "ko")" @onclick="OnToggleLanguage">
+                @(Loc.Language == Loc.Korean ? "English" : "한국어")
+            </button>
+        </div>
     </div>
 </section>
 <TitleRanks />
 </div>
 
 @code {
+    // 파일 이름에 버전이 들어가므로, 늘 최신판으로 이어지는 릴리스 페이지로 보냅니다.
+    private const string PC_DOWNLOAD_URL = "https://github.com/gomdolit-jeong/TamaPoke_PC/releases/latest";
     private const int RUNNER_COUNT = 6;
     private const double SPRITE_SCALE = 2; // 정수배라야 점 크기가 고릅니다.
     // 포켓몬 그림의 가운데가 (X, Y)에 옵니다. 발은 가운데보다 조금 아래입니다. (모션마다 그림 크기가 달라도 같은 자리)

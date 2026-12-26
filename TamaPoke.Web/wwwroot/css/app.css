@@ -1997,13 +1997,27 @@ select {
     text-align: center;
 }
 
-.title-actions > .title-lang {
+/* 맨 아래 작은 버튼 줄: PC판 다운로드, 언어 */
+.title-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.title-links > .title-link {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
     min-height: 1.5rem;
     padding: 0 0.5rem;
-    border-bottom-width: 2px;
+    border: 2px solid var(--tp-line);
+    border-radius: 0.5rem;
     background: var(--tp-cream);
     color: var(--tp-ink);
     font-size: 11px;
+    text-decoration: none;
+    cursor: pointer;
 }
 
 @media (pointer: coarse) {

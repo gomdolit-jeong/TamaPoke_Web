@@ -518,6 +518,8 @@
   "web.cloud.useLocal": "이 기기",
   "web.title.tagline": "포켓몬과 함께하는 작은 다마고치",
   "web.guest.start": "게스트로 시작",
+  "web.title.pc": "PC판 다운로드 (Windows)",
+  "web.title.pcHint": "인터넷 없이 바탕화면에서 키우는 오프라인 버전",
   "web.title.continue": "이어하기",
   "web.title.signedIn": "구글 계정으로 로그인되어 있어요.",
   "web.title.ranks": "이번 주 순위",
