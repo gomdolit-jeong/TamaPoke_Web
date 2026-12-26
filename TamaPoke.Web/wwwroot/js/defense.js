@@ -5,6 +5,7 @@
 // 좌표: 게임 안에서는 칸 단위(1 = 한 칸)로 계산하고, 그릴 때만 화면 픽셀로 바꿉니다.
 
 const FONT = '"TamaPoke Icons", system-ui, sans-serif'; // 캔버스 글자. 맨 앞은 이모지를 도트 그림으로 (js/app.js)
+const REDRAW_AFTER = 300; // 게임이 멈추면 이만큼(ms) 뒤에 마지막 모습을 한 번만 그리고 쉽니다. (까닭은 survival.js의 begin)
 
 // --- 맵 (가로 16칸 × 세로 9칸 기준. 세로 화면에서는 x와 y를 바꿔 9 × 16으로 씁니다) ---
 const MAP_COLS = 16, MAP_ROWS = 9;
@@ -412,11 +413,15 @@ class Game {
 
         this.resize();
         this.listen(window, "resize", () => this.resize());
-        this.listen(document, "visibilitychange", () => { if (document.hidden) this.setPaused(true, true); });
+        this.listen(this.canvas, "contextrestored", () => { this.redrawAt = 0; }); // 그래픽 드라이버가 다시 시작되면 그려 둔 것이 지워짐
+        this.listen(document, "visibilitychange", () => {
+            if (document.hidden) this.setPaused(true, true);
+            else this.redrawSoon(); // 휴대폰은 다른 앱에 다녀오면 그려 둔 것을 지우기도 함
+        });
         this.listen(this.canvas, "pointerdown", (e) => this.onPointerDown(e));
         this.listen(this.canvas, "pointermove", (e) => this.onPointerMove(e));
         this.listen(this.canvas, "pointerup", (e) => this.onPointerUp(e));
-        this.listen(this.canvas, "pointercancel", (e) => { if (this.drag?.id === e.pointerId) this.drag = null; });
+        this.listen(this.canvas, "pointercancel", (e) => { if (this.drag?.id === e.pointerId) { this.drag = null; this.redrawSoon(); } });
         this.listen(this.canvas, "pointerleave", () => { if (!this.drag) this.hover = null; });
         this.listen(this.canvas, "contextmenu", (e) => e.preventDefault());
         // 배속·일시정지 버튼을 마우스로 눌러도 초점이 남지 않게 합니다. (남으면 스페이스가 그 버튼을 또 누름)
@@ -432,15 +437,22 @@ class Game {
         this.notifyPhase();
         this.running = true;
         this.last = performance.now();
+        const stopped = () => this.paused || this.phase === "over";
         const loop = (now) => {
             if (!this.running) return;
             const dt = Math.min(now - this.last, 50) / 1000;
             this.last = now;
-            if (!this.paused && this.phase !== "over") {
+            if (!stopped()) {
                 // 2배속은 한 프레임을 두 번 진행합니다. (한 번에 크게 움직이면 탄이 적을 지나칠 수 있어서)
                 for (let i = 0; i < this.speed; i++) this.update(dt);
             }
-            this.render(dt);
+            if (!stopped()) {
+                this.render(dt);
+                this.redrawAt = now + REDRAW_AFTER;
+            } else if (now >= this.redrawAt) {
+                this.render(dt);
+                this.redrawAt = Infinity;
+            }
             this.raf = requestAnimationFrame(loop);
         };
         this.raf = requestAnimationFrame(loop);
@@ -505,7 +517,11 @@ class Game {
         // 맵 위 포켓몬의 한 점 (물리 픽셀). 보통 화면에서는 맵과 같은 점, 점이 촘촘한 휴대폰에서는 잘 보이게 칸에 맞춘 점입니다.
         this.monDot = this.dpr < 2 ? Math.round(this.dot * this.dpr) : this.fitDot(this.tile * 1.5);
         this.arts = new Map(); // 모아 둔 도트 그림 (dotArt). 점 크기가 바뀌면 새로 만듭니다.
+        this.redrawAt = 0; // 캔버스 크기를 정하면 그림이 지워짐
     }
+
+    // 멈춘 동안 바뀐 모습을 조금 뒤에 한 번 그립니다.
+    redrawSoon() { this.redrawAt = performance.now() + REDRAW_AFTER; }
 
     buildMap() {
         const flip = ([x, y]) => this.portrait ? [y, x] : [x, y];
@@ -902,6 +918,7 @@ class Game {
         const d = this.drag;
         if (d?.id !== e.pointerId) return;
         this.drag = null;
+        this.redrawSoon();
         const [px, py] = this.pointerXY(e);
         if (!d.moved) {
             this.tapAt(px, py);
@@ -1143,6 +1160,7 @@ class Game {
         if (this.finished) return;
         this.finished = true;
         this.phase = "over";
+        this.redrawSoon();
         this.sound(cleared ? [[523, 90], [659, 90], [784, 90], [1047, 260]] : [[330, 140], [262, 140], [196, 300]]);
         const team = this.bestTeam();
         this.dotnet.invokeMethodAsync("OnGameOver", JSON.stringify({

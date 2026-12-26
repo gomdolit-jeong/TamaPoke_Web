@@ -9,6 +9,7 @@ const MAX_RUN_SECONDS = 3600;  // 무한 모드는 여기서 끝 (SurvivalRules.
 const ENDLESS = { hp: 3.0, spawn: 0.5, damage: 1.0 };
 
 const FONT = '"TamaPoke Icons", sans-serif'; // 캔버스 글자. 맨 앞은 이모지를 도트 그림으로 (js/app.js)
+const REDRAW_AFTER = 300; // 게임이 멈추면 이만큼(ms) 뒤에 마지막 모습을 한 번만 그리고 쉽니다.
 
 // 난이도 (m = 지난 시간(분), t = 지난 시간(초))
 const TUNE = {
@@ -447,7 +448,11 @@ class Game {
         this.listen(window, "keydown", (e) => this.onKey(e, true));
         this.listen(window, "keyup", (e) => this.onKey(e, false));
         this.listen(window, "blur", () => this.keys.clear());
-        this.listen(document, "visibilitychange", () => { if (document.hidden) this.setPaused(true, true); });
+        this.listen(this.canvas, "contextrestored", () => { this.redrawAt = 0; }); // 그래픽 드라이버가 다시 시작되면 그려 둔 것이 지워짐
+        this.listen(document, "visibilitychange", () => {
+            if (document.hidden) this.setPaused(true, true);
+            else this.redrawSoon(); // 휴대폰은 다른 앱에 다녀오면 그려 둔 것을 지우기도 함
+        });
         this.listen(this.canvas, "pointerdown", (e) => this.onPointerDown(e));
         this.listen(this.canvas, "pointermove", (e) => this.onPointerMove(e));
         this.listen(this.canvas, "pointerup", (e) => this.onPointerUp(e));
@@ -456,12 +461,21 @@ class Game {
 
         this.running = true;
         this.last = performance.now();
+        // 멈춘 동안에는 그리지 않습니다. 창이 뜰 때 캔버스를 함께 그리면 창의 글자가 드물게 깨져 보여서,
+        // 마지막 모습도 창이 뜬 뒤에 한 번만 그립니다. (docs/research.md 2026-12-27)
+        const stopped = () => this.paused || this.awaitingChoice || this.finished;
         const loop = (now) => {
             if (!this.running) return;
             const dt = Math.min(now - this.last, 50) / 1000;
             this.last = now;
-            if (!this.paused && !this.awaitingChoice) this.update(dt);
-            this.render();
+            if (!stopped()) this.update(dt);
+            if (!stopped()) {
+                this.render();
+                this.redrawAt = now + REDRAW_AFTER;
+            } else if (now >= this.redrawAt) {
+                this.render();
+                this.redrawAt = Infinity;
+            }
             this.raf = requestAnimationFrame(loop);
         };
         this.raf = requestAnimationFrame(loop);
@@ -494,7 +508,11 @@ class Game {
         if (this.whole) this.scale = wholeScale(this.scale * this.dpr) / this.dpr;
         this.halfW = this.viewW / 2 / this.scale;
         this.halfH = this.viewH / 2 / this.scale;
+        this.redrawAt = 0; // 캔버스 크기를 정하면 그림이 지워짐
     }
+
+    // 멈춘 동안 바뀐 모습을 조금 뒤에 한 번 그립니다.
+    redrawSoon() { this.redrawAt = performance.now() + REDRAW_AFTER; }
 
     // --- 입력 ---
 
@@ -521,7 +539,9 @@ class Game {
     }
 
     onPointerUp(e) {
-        if (this.stick?.id === e.pointerId) this.stick = null;
+        if (this.stick?.id !== e.pointerId) return;
+        this.stick = null;
+        this.redrawSoon();
     }
 
     onPointerMove(e) {
