@@ -265,12 +265,13 @@ body {
         opacity: 0.55;
     }
 
+/* 가장 큰 포켓몬도 원래 크기로 다 보입니다. 날개가 아주 넓으면 테두리에 살짝 걸칩니다. (DexPanel의 ThumbBox) */
 .dex-thumb {
     display: grid;
+    grid-template: 100% / 100%; /* 칸보다 큰 그림도 가운데를 맞춥니다. */
     place-items: center;
     width: 100%;
-    height: 56px;
-    overflow: hidden;
+    height: 64px;
 }
 
 .dex-number {
@@ -946,13 +947,9 @@ code {
 }
 
 .dex-grid {
-    grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
     max-height: 12rem;
     gap: 0.25rem;
-}
-
-.dex-thumb {
-    height: 44px;
 }
 
 .game-quit {
@@ -2160,7 +2157,7 @@ select {
 
 .party-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.25rem;
     margin: 0;
     padding: 0;
@@ -2204,6 +2201,23 @@ select {
     overflow: hidden;
     border-radius: 0.25rem;
     background: var(--tp-cream-dark);
+}
+
+/* 파티창은 온몸을 보여줍니다. 가장 큰 포켓몬(파이어, 군집 약어리)도 원래 크기로 들어가는 칸입니다. (PartyPanel의 SpriteBox와 같은 크기) */
+.party-card > .party-sprite {
+    grid-template: 100% / 100%; /* 칸보다 큰 그림도 가운데를 맞춥니다. */
+    width: 80px;
+    height: 72px;
+}
+
+    .party-card > .party-sprite > .sprite,
+    .dex-thumb > .sprite {
+        position: relative; /* FitArea가 옮긴 거리(left, top)를 씁니다. */
+    }
+
+/* 좁은 화면에서 타입 이름이 길면 아래 줄로 내립니다. */
+.party-card .party-types {
+    flex-wrap: wrap;
 }
 
 .party-info {

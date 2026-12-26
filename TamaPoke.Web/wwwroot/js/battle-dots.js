@@ -156,10 +156,11 @@ function boxOf(image, fw, fh, frame) {
 }
 
 // 모션의 한 방향 줄에서 몸이 차지하는 자리 (모든 장면을 합친 것). 배틀 화면이 포켓몬 그림의 크기를 정할 때 씁니다. (SpriteLoader.GetBodyAsync)
+// firstOnly: 멈춘 그림(파티, 도감)처럼 첫 장면만 볼 때
 // 돌려주는 값: [왼쪽, 위, 오른쪽, 아래] (칸 가운데 기준, 원본 점 단위). 못 읽으면 null
-export async function measureBody(key, src, row, fw, fh) {
+export async function measureBody(key, src, row, fw, fh, firstOnly = false) {
     const image = await readRow(key + "#pose", src, row, fh), boxes = [];
-    for (let i = 0; image && (i + 1) * fw <= image.width; i++) {
+    for (let i = 0; image && (i + 1) * fw <= image.width && !(firstOnly && i > 0); i++) {
         const box = boxOf(image, fw, fh, i);
         if (box) boxes.push(box);
     }

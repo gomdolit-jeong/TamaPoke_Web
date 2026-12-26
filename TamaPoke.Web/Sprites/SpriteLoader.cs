@@ -55,7 +55,7 @@ public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
 
     private readonly Dictionary<string, Task<Dictionary<int, AnimInfo>>> _animData = [];
     private readonly Dictionary<(string Path, string FileName), Task<byte[]>> _pngs = [];
-    private readonly Dictionary<(string Path, int Action, int Row), Task<double[]?>> _bodies = [];
+    private readonly Dictionary<(string Path, int Action, int Row, bool FirstOnly), Task<double[]?>> _bodies = [];
 
     // 요청한 모션이 없는 스프라이트는 대체 모션 → IDLE → 첫 번째 유효 모션 순으로 대체합니다.
     public async Task<SpriteStrip> GetStripAsync(string path, int action, bool continuous = false)
@@ -80,15 +80,15 @@ public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
         };
     }
 
-    // 모션의 한 방향 줄에서 실제로 그려진 몸의 자리 (모든 장면을 합친 것, 원본 점 단위)
+    // 모션의 한 방향 줄에서 실제로 그려진 몸의 자리 (모든 장면을 합친 것, 원본 점 단위. firstOnly면 첫 장면만)
     // 칸에 빈 자리가 많은 포켓몬도 몸 크기를 알 수 있습니다. 못 재면 칸 전체를 몸으로 봅니다.
-    public async Task<SpriteArea> GetBodyAsync(string path, int action, int row)
+    public async Task<SpriteArea> GetBodyAsync(string path, int action, int row, bool firstOnly = false)
     {
         var strip = await GetStripAsync(path, action);
         row = Math.Min(row, strip.Rows - 1);
         try
         {
-            if (await GetOrAdd(_bodies, (path, strip.Action, row), () => MeasureBodyAsync(strip, row)) is [var left, var top, var right, var bottom])
+            if (await GetOrAdd(_bodies, (path, strip.Action, row, firstOnly), () => MeasureBodyAsync(strip, row, firstOnly)) is [var left, var top, var right, var bottom])
                 return new SpriteArea(left, top, right, bottom);
         }
         catch (JSException ex)
@@ -100,11 +100,11 @@ public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
     }
 
     // 그림은 브라우저가 읽습니다. (배틀 효과가 포켓몬 위치를 찾을 때 쓰는 것과 같은 코드)
-    private async Task<double[]?> MeasureBodyAsync(SpriteStrip strip, int row)
+    private async Task<double[]?> MeasureBodyAsync(SpriteStrip strip, int row, bool firstOnly)
     {
         await using var dots = await js.InvokeAsync<IJSObjectReference>("import", BuildInfo.Versioned("./js/battle-dots.js"));
         return await dots.InvokeAsync<double[]?>("measureBody", strip.OffsetsUrl,
-            $"data:image/png;base64,{Convert.ToBase64String(strip.Png)}", row, strip.FrameWidth, strip.FrameHeight);
+            $"data:image/png;base64,{Convert.ToBase64String(strip.Png)}", row, strip.FrameWidth, strip.FrameHeight, firstOnly);
     }
 
     public Task PreloadAsync(string path) => PreloadAsync(path, CommonActions);
