@@ -24,6 +24,7 @@ public sealed partial class PokemonState
 
     [JsonIgnore] public int PlayerBattleLevel => BattleLevel;
     private int BattleLevel => IsArenaBattle ? ArenaRules.ArenaLevel(Level) : Level;
+    private int BattleGene(int gene) => IsArenaBattle ? ArenaRules.ArenaGene(gene) : gene; // 순위에 올린 값 그대로 싸웁니다.
 
     // 상대 능력치: 대전에서는 상대가 키운 유전자와 훈련을 내 포켓몬과 같은 공식으로 씁니다.
     private int EnemyAttackStat(PokemonInfo? info, bool special)

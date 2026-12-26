@@ -168,12 +168,12 @@ public sealed partial class PokemonState
     private int WildStat(int? baseStat) =>
         BattleCalculator.Stat(baseStat ?? 50, IsGymBattle ? BattleCalculator.GYM_GENE : BattleCalculator.WILD_GENE, EnemyLevel);
 
-    private int CombatMaxHp => BattleCalculator.MaxHp(MyBaseInfo?.BaseHp ?? 50, Genes.HpGene + TrDef / 4, BattleLevel);
-    private int CombatAtk => BattleCalculator.Stat(MyBaseInfo?.BaseAtk ?? 50, Genes.AtkGene + TrAtk / 4, BattleLevel);
-    private int CombatDef => BattleCalculator.Stat(MyBaseInfo?.BaseDef ?? 50, Genes.DefGene + TrDef / 4, BattleLevel);
-    private int CombatSpeed => BattleCalculator.Stat(MyBaseInfo?.BaseSpeed ?? 50, Genes.SpeGene + TrSpeed / 4, BattleLevel);
-    private int CombatSpAtk => BattleCalculator.Stat(MyBaseInfo?.BaseSpA ?? 50, Genes.AtkGene - 80, BattleLevel) + TrAtk;
-    private int CombatSpDef => BattleCalculator.Stat(MyBaseInfo?.BaseSpD ?? 50, Genes.DefGene - 80, BattleLevel) + TrDef / 2;
+    private int CombatMaxHp => BattleCalculator.MaxHp(MyBaseInfo?.BaseHp ?? 50, BattleGene(Genes.HpGene) + TrDef / 4, BattleLevel);
+    private int CombatAtk => BattleCalculator.Stat(MyBaseInfo?.BaseAtk ?? 50, BattleGene(Genes.AtkGene) + TrAtk / 4, BattleLevel);
+    private int CombatDef => BattleCalculator.Stat(MyBaseInfo?.BaseDef ?? 50, BattleGene(Genes.DefGene) + TrDef / 4, BattleLevel);
+    private int CombatSpeed => BattleCalculator.Stat(MyBaseInfo?.BaseSpeed ?? 50, BattleGene(Genes.SpeGene) + TrSpeed / 4, BattleLevel);
+    private int CombatSpAtk => BattleCalculator.Stat(MyBaseInfo?.BaseSpA ?? 50, BattleGene(Genes.AtkGene) - 80, BattleLevel) + TrAtk;
+    private int CombatSpDef => BattleCalculator.Stat(MyBaseInfo?.BaseSpD ?? 50, BattleGene(Genes.DefGene) - 80, BattleLevel) + TrDef / 2;
 
     private void PlayBattleMotion(int action, int loopTicks) => PlayTempAction(action, loopTicks * LOOP_TICK_MS);
 

@@ -102,7 +102,7 @@ public static class ArenaRules
             Shiny = pet.IsShiny,
             Female = pet.IsFemale,
             Skills = [.. pet.Skills.Take(4)],
-            Genes = [pet.Genes.HpGene, pet.Genes.AtkGene, pet.Genes.DefGene, pet.Genes.SpeGene],
+            Genes = [ArenaGene(pet.Genes.HpGene), ArenaGene(pet.Genes.AtkGene), ArenaGene(pet.Genes.DefGene), ArenaGene(pet.Genes.SpeGene)],
             Training = [pet.TrAtk, pet.TrDef, pet.TrSpeed],
             Points = record?.Points ?? START_POINTS,
             Wins = record?.Wins ?? 0,
@@ -111,6 +111,9 @@ public static class ArenaRules
     }
 
     public static int ArenaLevel(int level) => Math.Clamp(level, 1, MAX_LEVEL);
+
+    // 예전 PC판에서 잡은 포켓몬은 유전자가 100인데, 서버(firestore.rules)는 31까지만 받습니다.
+    public static int ArenaGene(int gene) => Math.Clamp(gene, 0, MAX_GENE);
 
     // 비슷한 상대를 무작위로 고릅니다. 레벨이 비슷한 사람이 없어도 컴퓨터 트레이너가 있습니다.
     public static ArenaEntry PickRandomFoe(ArenaEntry me, IEnumerable<ArenaEntry> foes, IEnumerable<ArenaEntry> bots, Random random)
