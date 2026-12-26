@@ -151,8 +151,9 @@
                                 <span class="defense-tag-item">· @AilmentHelper.GetAilmentIcon(skill.Ailment) @(line.AilmentChance)%</span>
                             }
                         </span>
+                        @* 합쳐질 카드: 진화할 모습이 있으면 진화, 없으면 ★ *@
                         <span class="survival-card-desc">
-                            @(option.Have + 1 >= setup.MergeCount ? string.Format(Loc.T("web.defense.reward.merge"), setup.MergePower) : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
+                            @(option.Have + 1 >= setup.MergeCount ? string.Format(Loc.T(line.Stages.Count > 1 ? "web.defense.reward.merge" : "web.defense.reward.star"), setup.MergePower) : Loc.T($"web.defense.kind.{line.Weapon.Kind}"))
                             @if (line.Owned)
                             {
                                 <small> · <span class="defense-tag-item">📘 @Loc.T("web.defense.owned")</span></small>
