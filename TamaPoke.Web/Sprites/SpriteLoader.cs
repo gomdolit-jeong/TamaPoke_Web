@@ -42,7 +42,7 @@ public sealed class SpriteStrip
 // jsDelivr는 저장소가 50 MB를 넘어서 일부 파일을 403으로 거부하므로 쓰지 않습니다.
 public sealed class SpriteLoader(HttpClient http, IJSRuntime js)
 {
-    public const string RepoUrl = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/939768a8b2b7576c22434c8fdccc88749e1e5b5e";
+    public const string RepoUrl = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/f5ae87379ab32802ca41490a7db4196196205c23";
     private const string BaseUrl = RepoUrl + "/sprite";
 
     // 처음 보여주기 전에 미리 받아 두는 자주 쓰는 모션
