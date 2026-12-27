@@ -718,13 +718,14 @@ export const FX = {
         d.outlined(() => d.disc(x, y, lerp(1.4, 2.4, b), p.w));
     } },
 
-    // --- 변화 기술에 걸린 적 머리 위의 작은 표시 (반복, 통통 튐. 적이 많아서 작게) ---
+    // --- 변화 기술에 걸리거나 공격에 맞아 느려진 적 머리 위의 작은 표시 (반복, 통통 튐. 적이 많아서 작게) ---
     markSleep: { n: 2, r: 5, s: 1, type: "water", draw(d, k, c) { d.sprite(SNORE_SMALL, c.x, c.y - (k < 0.5 ? 0 : 1)); } },
     markPara: { n: 2, r: 5, s: 0.3, type: "electric", draw(d, k, c) { d.sprite(CHIP.electric, c.x, c.y, { flip: k > 0.5 }); } },
     markBurn: { n: 2, r: 5, s: 0.4, type: "fire", draw(d, k, c) { d.sprite(CHIP.fire, c.x, c.y, { flip: k > 0.5 }); } },
     markPoison: { n: 2, r: 5, s: 0.8, type: "poison", draw(d, k, c) { d.sprite(CHIP.poison, c.x, c.y - (k < 0.5 ? 0 : 1)); } },
     markCharm: { n: 2, r: 5, s: 0.7, type: "fairy", draw(d, k, c) { d.sprite(CHIP.fairy, c.x, c.y - (k < 0.5 ? 0 : 1)); } },
     markDown: { n: 2, r: 5, s: 0.6, type: "ghost", draw(d, k, c) { d.sprite(DOWN, c.x, c.y + (k < 0.5 ? 0 : 1)); } },
+    markSlow: { n: 2, r: 5, s: 0.6, type: "ice", draw(d, k, c) { d.sprite(DOWN, c.x, c.y + (k < 0.5 ? 0 : 1)); } }, // 느려짐: 같은 화살표를 하늘색으로
 };
 
 // --- 여러 효과가 함께 쓰는 붓 ---

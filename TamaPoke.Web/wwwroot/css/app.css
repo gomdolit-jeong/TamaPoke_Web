@@ -4437,6 +4437,11 @@ nav.pet-menu .menu-arena {
             opacity: 0.55;
         }
 
+    /* 좁은 화면에서 낱말 가운데가 갈라지지 않게 */
+    .survival-status .survival-weapon-kind {
+        word-break: keep-all;
+    }
+
     .survival-status-passives li {
         padding: 2px 0;
     }

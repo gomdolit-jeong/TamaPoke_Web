@@ -159,7 +159,7 @@ const STATUS = {
     sleepEvery: 4,                    // 재우는 간격 (초). 재사용 시간 강화로는 줄지 않음 (계속 재우게 되므로)
     bossTime: 0.3,                    // 보스가 멈추거나 자는 시간 배수
 };
-const MAX_MARKS = 60; // 변화 기술에 걸린 적 머리 위 표시를 함께 보이는 최대 개수
+const MAX_MARKS = 60; // 변화 기술에 걸리거나 느려진 적 머리 위 표시를 함께 보이는 최대 개수
 
 // 효과: 포켓몬과 같은 점 크기의 도트 그림 (그림은 survival-scenes.js, 화면에 찍는 일은 survival-dots.js)
 const MAX_FX = { hit: 24, crit: 8, poof: 40, cast: 6, spray: 8, slash: 8, nova: 8, chain: 24, levelup: 2, boom: 16, pulse: 6, mote: 40 }; // 종류마다 함께 보이는 최대 개수
@@ -1413,7 +1413,10 @@ class Game {
             e.called = true;
             this.callRushers();
         }
-        if (w.slow) e.slow = Math.max(e.slow, 1);
+        if (w.slow) {
+            e.slow = Math.max(e.slow, 1);
+            if (e.rank !== "flyby") e.slowMarkUntil = this.time + 1; // 머리 위 표시. 지나가는 무리는 느려지지 않아 표시도 하지 않습니다.
+        }
         // 왕의징표석: 맞은 적이 가끔 풀죽어 잠깐 멈춥니다.
         if (this.held.kingsRock && !w.status && e.rank !== "boss" && !(e.stun > 0) && Math.random() < HELD.kingsRock.chance) e.stun = HELD.kingsRock.stun;
         if (knockback > 0 && e.rank !== "boss") {
@@ -2160,15 +2163,14 @@ class Game {
         marks.forEach((name, i) => this.air.play(name, this.time / this.dots.FX[name].s % 1, this.player.x + (i - (marks.length - 1) / 2) * 18, this.player.y - 21));
     }
 
-    // 변화 기술에 걸린 적의 표시: 머리 위에 작은 그림 하나 (잠 > 마비 > 화상 > 독 > 능력 내림)
+    // 변화 기술에 걸리거나 얼음·마비 계열 공격에 맞아 느려진 적의 표시: 머리 위에 작은 그림 하나 (잠 > 마비 > 화상 > 독 > 능력 내림 > 느려짐)
     stampMarks() {
-        const t = this.time, foes = this.weapons.some(w => w.level > 0 && w.status && w.radius);
-        if (!foes) return;
+        const t = this.time;
         let count = 0;
         for (const e of this.enemies) {
-            if (e.dying || !e.markBy) continue;
+            if (e.dying) continue;
             const name = e.sleepUntil > t ? "markSleep" : e.paraUntil > t ? "markPara" : e.burnUntil > t ? "markBurn" : e.poisonUntil > t ? "markPoison"
-                : e.weakUntil > t || e.dragUntil > t ? (e.markBy.fx === "st_charmed" ? "markCharm" : "markDown") : "";
+                : e.weakUntil > t || e.dragUntil > t ? (e.markBy.fx === "st_charmed" ? "markCharm" : "markDown") : e.slowMarkUntil > t ? "markSlow" : "";
             if (!name) continue;
             this.air.play(name, e.animMs / 1000 / this.dots.FX[name].s % 1, e.x, e.y - 11 * e.size - 2);
             if (++count >= MAX_MARKS) break;
