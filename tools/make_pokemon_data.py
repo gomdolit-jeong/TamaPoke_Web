@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-SPRITE_BASE = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/f5ae87379ab32802ca41490a7db4196196205c23/sprite"
+SPRITE_BASE = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/34d91823fe436d518e4606fc5aa994a627e8ea80/sprite"
 OUTPUT = Path(__file__).resolve().parent.parent / "TamaPoke.Web" / "wwwroot" / "data" / "pokemon.json"
 
 
