@@ -4,6 +4,7 @@
 @inject Loc Loc
 @inject IJSRuntime JS
 @inject CloudSave CloudSave
+@inject ArenaService Arena
 @implements IDisposable
 
 <section class="pet-panel pet-panel-scroll" aria-label="@Loc.T("settings.title")">
@@ -11,6 +12,23 @@
         <h2>@Loc.T("settings.title")</h2>
         <button type="button" class="pet-close" aria-label="@Loc.T("settings.save")" title="@Loc.T("settings.save")" @onclick="CloseAsync"></button>
     </header>
+
+    @* 순위에 보이는 이름. 로그인해야 정할 수 있습니다. *@
+    @if (CanSetNickname)
+    {
+        <form class="arena-nick" @onsubmit="SaveNicknameAsync" @onsubmit:preventDefault>
+            <label for="setting-nickname">@Loc.T("web.arena.nickname")</label>
+            <input id="setting-nickname" type="text" inputmode="latin" autocomplete="off" spellcheck="false"
+                   maxlength="@ArenaNames.MAX_LENGTH" pattern="[A-Za-z0-9]*" placeholder="@Loc.T("web.arena.nickname.placeholder")"
+                   @bind="_nickname" @bind:event="oninput" disabled="@_isSavingNick" />
+            <button type="submit" class="arena-fight" disabled="@(_isSavingNick || string.IsNullOrEmpty(ArenaNames.Normalize(_nickname)) || ArenaNames.Normalize(_nickname) == Pet.ArenaNickname)">@Loc.T("web.arena.nickname.save")</button>
+        </form>
+        <p class="setting-hint @(_nickMessageIsError ? "is-warning" : "")" role="status">@(_nickMessage ?? Loc.T("web.arena.nickname.hint"))</p>
+    }
+    else
+    {
+        <p class="setting-hint">@Loc.T("web.arena.nickname.signIn")</p>
+    }
 
     <label class="setting-row">
         <span>@Loc.T("settings.farewell")</span>
@@ -145,6 +163,50 @@
     {
         double current = await JS.InvokeAsync<double>("tamaPoke.getUiScale");
         _uiScale = UiScales.OrderBy(s => Math.Abs(s - current)).First();
+
+        // 세이브에 닉네임이 없으면 예전 대전 기록에 남은 것을 보여 줍니다. (읽는 동안 적기 시작했으면 그대로 둠)
+        _nickname = Pet.ArenaNickname;
+        if (_nickname is null && IsSignedIn && await Arena.FindNicknameAsync() is { } recorded) _nickname ??= recorded;
+    }
+
+    private string? _nickname;
+    private bool _isSavingNick;
+    private string? _nickMessage;
+    private bool _nickMessageIsError;
+
+    private bool IsSignedIn => CloudSave.IsSignedIn && CloudSave.IsAccountReady;
+    private bool CanSetNickname => IsSignedIn || IsDebugBuild; // 로컬 테스트에서는 로그인 없이 세이브에만 저장합니다.
+
+    private async Task SaveNicknameAsync()
+    {
+        if (_isSavingNick || !CanSetNickname) return;
+        string? nickname = ArenaNames.Normalize(_nickname);
+        var problem = ArenaNames.Check(nickname);
+        if (problem != NicknameProblem.None)
+        {
+            ShowNickMessage(string.Format(Loc.T(ArenaNames.ProblemKey(problem)), ArenaNames.MIN_LENGTH, ArenaNames.MAX_LENGTH), isError: true);
+            return;
+        }
+
+        _isSavingNick = true;
+        bool isSaved = !IsSignedIn || await Arena.ChangeNicknameAsync(nickname!);
+        _isSavingNick = false;
+        if (!isSaved)
+        {
+            ShowNickMessage(Loc.T("web.arena.nickname.failed"), isError: true);
+            return;
+        }
+
+        _nickname = nickname;
+        Pet.ArenaNickname = nickname;
+        Pet.NeedsSave = true;
+        ShowNickMessage(Loc.T("web.arena.nickname.saved"), isError: false);
+    }
+
+    private void ShowNickMessage(string message, bool isError)
+    {
+        _nickMessage = message;
+        _nickMessageIsError = isError;
     }
 
     private async Task ChangeUiScaleAsync(ChangeEventArgs e)

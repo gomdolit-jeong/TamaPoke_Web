@@ -37,13 +37,21 @@ public sealed class ArenaService(CloudSave cloud, PokemonDex dex, SkillDex skill
         if (mine.Count > 0 || await Ranks.SaveAsync(ArenaRules.ALL_TIME, me, onlyBetter: false)) _allTime = me;
     }
 
-    // 닉네임을 바꿔 저장하고, 순위표 속 내 줄도 함께 바꿉니다. 저장하지 못하면 null입니다. (확인은 부르는 쪽에서)
-    public async Task<ArenaBoard?> ChangeNicknameAsync(ArenaBoard board, string nickname)
+    // 이번 주와 역대 대전 기록에 남은 닉네임. 없거나 읽지 못하면 null입니다.
+    public async Task<string?> FindNicknameAsync() =>
+        (await Ranks.LoadMineAsync(ArenaRules.ThisWeek, ArenaRules.ALL_TIME))?.Select(e => e.Nickname).FirstOrDefault(name => !string.IsNullOrEmpty(name));
+
+    // 이미 올린 이번 주와 역대 대전 기록의 닉네임을 바꿉니다. 기록이 없으면 새로 등록하지 않습니다. (확인은 부르는 쪽에서)
+    // 서바이벌과 디펜스는 더 좋은 기록만 저장할 수 있어서, 다음에 새 기록을 올릴 때 바뀝니다.
+    public async Task<bool> ChangeNicknameAsync(string nickname)
     {
-        var me = board.Me with { Nickname = nickname };
-        if (!await Ranks.SaveAsync(board.Season, me, onlyBetter: false)) return null;
-        _weekly = me;
-        return board with { Me = me, Top = [.. board.Top.Select(e => e.Uid == me.Uid ? me : e)] };
+        foreach (string season in new[] { ArenaRules.ThisWeek, ArenaRules.ALL_TIME })
+        {
+            if (await Ranks.LoadMineAsync(season) is not { } mine) return false;
+            if (mine.FirstOrDefault() is not { } me || me.Nickname == nickname) continue;
+            if (!await Ranks.SaveAsync(season, me with { Nickname = nickname }, onlyBetter: false)) return false;
+        }
+        return true;
     }
 
     // 대전 한 판의 결과를 저장합니다.
