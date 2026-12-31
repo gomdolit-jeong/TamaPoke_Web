@@ -4671,11 +4671,8 @@ nav.pet-menu .menu-arena {
     line-height: 1.45;
 }
 
-/* 서바이벌 준비 창: 고르기·기술·저주가 한 창에 들어가서 대전 창보다 키우고, 칸 사이를 넓힙니다.
-   (휴대폰은 아래 탭 바 위쪽을 모두 쓰는 규칙이 따로 있음) */
-.pet-panel.arena-panel.survival-panel {
-    height: min(42rem, calc(100vh - 2rem));
-}
+/* 서바이벌 준비 창: 고르기·기술·저주가 한 창에 들어가서 칸 사이를 넓힙니다.
+   (창 높이는 넓은 화면 규칙에서만 정합니다. 여기서 정하면 휴대폰의 '탭 바 위쪽까지' 규칙을 덮어써서 아래가 가려짐) */
 
 .survival-panel h3 {
     margin: 0.875rem 0 0.25rem;
