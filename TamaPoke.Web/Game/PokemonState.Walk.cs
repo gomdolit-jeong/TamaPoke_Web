@@ -11,6 +11,7 @@ public sealed partial class PokemonState
     private const int WALK_MAX_ITEMS = 5;
     private const int WALK_MINUTES_PER_AGE = 3;
     private const double EVENT_MESSAGE_MS = 6000;
+    private const double WALK_PARTY_MESSAGE_MS = 10000; // 파티 레벨업까지 나오면 글이 길어서 더 오래 보여 줍니다.
 
     private static readonly (string ItemId, int Weight)[] WalkItemTable =
     [
@@ -18,6 +19,7 @@ public sealed partial class PokemonState
     ];
 
     private readonly List<string> _walkFoundItems = [];
+    private readonly List<int> _walkStartPartyLevels = []; // Party와 같은 순서입니다. (산책 중에는 파티가 바뀌지 않음)
     private int _walkSeconds, _walkMinutes, _walkStartLevel;
     private double _eventMessageMs;
 
@@ -44,6 +46,8 @@ public sealed partial class PokemonState
         _walkSeconds = 0;
         _walkMinutes = 0;
         _walkStartLevel = Level;
+        _walkStartPartyLevels.Clear();
+        _walkStartPartyLevels.AddRange(Party.Select(member => member.Level));
         _walkFoundItems.Clear();
         WalkFoundIcons.Clear();
     }
@@ -58,14 +62,22 @@ public sealed partial class PokemonState
         string summary = Level > _walkStartLevel
             ? L.F("walk.summary.levelup", _walkStartLevel, Level)
             : L.F("walk.summary.minutes", _walkMinutes);
+
+        string partyLevelUps = WalkPartyLevelUps();
+        if (partyLevelUps != "") summary += L.F("web.walk.summary.party", partyLevelUps);
         if (_walkFoundItems.Count > 0)
         {
             summary += _walkFoundItems.Count == 1
                 ? L.F("walk.summary.item.one", _walkFoundItems[0])
                 : L.F("walk.summary.item.many", _walkFoundItems[0], _walkFoundItems.Count - 1);
         }
-        ShowEvent(summary);
+        ShowEvent(summary, partyLevelUps != "" ? WALK_PARTY_MESSAGE_MS : EVENT_MESSAGE_MS);
     }
+
+    // 산책하는 동안 레벨이 오른 파티 포켓몬 (예: "이상해씨 Lv.5→6, 꼬부기 Lv.15→16"). 한 마리의 이름과 레벨은 한 줄에 나오게 묶습니다.
+    private string WalkPartyLevelUps() => string.Join(", ", Party.Zip(_walkStartPartyLevels)
+        .Where(x => x.First.Level > x.Second)
+        .Select(x => $"{Dex.GetName(x.First.SpeciesId, L.Language)} Lv.{x.Second}→{x.First.Level}".Replace(' ', '\u00A0')));
 
     // 잠깐 보여 주는 안내. 평소에는 기분 말풍선, 산책 중에는 산책 화면 위에 나옵니다.
     public void ShowEvent(string message, double ms = EVENT_MESSAGE_MS)

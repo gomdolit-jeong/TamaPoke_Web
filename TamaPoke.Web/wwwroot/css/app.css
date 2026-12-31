@@ -295,6 +295,7 @@ body {
     min-height: 3em;
     margin: 0.25rem 0 0.5rem;
     white-space: pre-line;
+    word-break: keep-all; /* 포켓몬 이름 가운데에서 줄이 바뀌지 않게 */
 }
 
 .pet-stage {

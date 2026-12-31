@@ -532,6 +532,7 @@
   "web.menu.walk": "🌿 산책",
   "web.menu.settings": "⚙️ 설정",
   "web.walk.end": "산책 끝내기",
+  "web.walk.summary.party": "\n🐾 파티 레벨업: {0}",
   "web.settings.roamCount": "산책 포켓몬 수:",
   "web.settings.save": "세이브 백업",
   "web.settings.save.hint": "세이브를 파일로 내보내거나 가져옵니다.",

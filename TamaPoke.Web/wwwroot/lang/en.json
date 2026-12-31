@@ -532,6 +532,7 @@
   "web.menu.walk": "🌿 Walk",
   "web.menu.settings": "⚙️ Settings",
   "web.walk.end": "End walk",
+  "web.walk.summary.party": "\n🐾 Party level-ups: {0}",
   "web.settings.roamCount": "Pokémon on a walk:",
   "web.settings.save": "Save backup",
   "web.settings.save.hint": "Export your save to a file or import one.",
