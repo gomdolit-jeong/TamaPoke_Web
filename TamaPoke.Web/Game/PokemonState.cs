@@ -256,12 +256,15 @@ public sealed partial class PokemonState
         UpdateGameResult(elapsedMs);
 
         // 탭이 뒤로 가면 타이머가 느려지므로, 지난 시간만큼 틱을 채웁니다.
+        _isLongCatchUp = elapsedMs > LONG_CATCH_UP_MS;
         _secondElapsedMs += elapsedMs;
         while (_secondElapsedMs >= 1000)
         {
             _secondElapsedMs -= 1000;
             Tick();
+            if (IsCeremony) _secondElapsedMs = 0; // 떠나는 장면이 시작되면 남은 시간은 버립니다.
         }
+        _isLongCatchUp = false;
     }
 
     private void UpdateCeremony(double elapsedMs)
@@ -489,7 +492,11 @@ public sealed partial class PokemonState
         if (Bond > 1) Bond--;
     }
 
-    private bool CanAutoEncounter => !IsPanelOpen && !IsFeedMenuOpen && !IsPlayMenuOpen;
+    // 오래 잠들었던 시간을 채우는 중에 배틀이 시작되면 남은 시간이 배틀 뒤에서 흐르므로, 그때는 마주치지 않습니다.
+    private const double LONG_CATCH_UP_MS = 120_000;
+    private bool _isLongCatchUp;
+
+    private bool CanAutoEncounter => !_isLongCatchUp && !IsPanelOpen && !IsFeedMenuOpen && !IsPlayMenuOpen;
 
     private void ProcessIdleBehaviors()
     {

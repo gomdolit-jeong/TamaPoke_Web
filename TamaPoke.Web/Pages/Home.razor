@@ -311,9 +311,8 @@ else
         (MiniGame.Clean, "icon_clean.png", "game.clean"),
     ];
 
-    // 이보다 오래 멈췄으면 탭이 뒤로 간 게 아니라 컴퓨터나 브라우저가 멈춘 것으로 보고 시간을 흘리지 않습니다.
-    // 브라우저는 뒤에 있는 탭의 타이머를 최대 1분까지 늦춥니다.
-    private const double MAX_CATCH_UP_MS = 120_000;
+    // 창을 내려 두면 브라우저가 탭을 늦추거나 아예 재웁니다. 깨어나면 그동안의 시간을 한꺼번에 흘리되, 한 번에 12시간까지만 셉니다.
+    private const double MAX_CATCH_UP_MS = 12 * 60 * 60 * 1000;
 
     private readonly CancellationTokenSource _cts = new();
     private PokemonState? _pet;
@@ -683,9 +682,9 @@ else
             while (await timer.WaitForNextTickAsync(_cts.Token))
             {
                 long now = Stopwatch.GetTimestamp();
-                double elapsedMs = Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
+                double elapsedMs = Math.Min(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds, MAX_CATCH_UP_MS);
                 last = now;
-                if (elapsedMs > MAX_CATCH_UP_MS || ShowTitle || CloudSave.IsWaitingForChoice) continue;
+                if (ShowTitle || CloudSave.IsWaitingForChoice) continue;
 
                 _pet!.IsPanelOpen = _isDexOpen || _isPartyOpen || _isBagOpen || _isGymOpen || _isArenaOpen || _isSurvivalOpen || _isDefenseOpen || _isSettingsOpen;
                 _pet.Update(elapsedMs);
